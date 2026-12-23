@@ -1,0 +1,3872 @@
+-- doxi9.00 | WindUI (Fixed: Ally filter + Blacklist persist during Race V4)
+repeat task.wait() until game:IsLoaded()
+print("doxi9.00 loading (V4 Ally Fix)")
+
+local ok, WindUI = pcall(function()
+    return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+end)
+if not ok or not WindUI then warn("WindUI failed:", WindUI) return end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local RS = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+
+local lp = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+local CommF, CommE, Net, registerAttack, registerHit, ShootGunEvent, Validator2
+pcall(function()
+    local rem = RS:FindFirstChild("Remotes") or RS:WaitForChild("Remotes", 10)
+    if rem then
+        CommF = rem:FindFirstChild("CommF_") or rem:WaitForChild("CommF_", 5)
+        CommE = rem:FindFirstChild("CommE")
+        Validator2 = rem:FindFirstChild("Validator2")
+    end
+    local mods = RS:FindFirstChild("Modules") or RS:WaitForChild("Modules", 10)
+    if mods then
+        Net = mods:FindFirstChild("Net") or mods:WaitForChild("Net", 5)
+    end
+    if Net then
+        registerAttack = Net:FindFirstChild("RE/RegisterAttack")
+        registerHit = Net:FindFirstChild("RE/RegisterHit")
+        ShootGunEvent = Net:FindFirstChild("RE/ShootGunEvent")
+    end
+end)
+
+local Config = {
+    FastAttack=false, FAPlayers=true, FAMobs=true, FARange=1000,
+    BringMobs=false, BringRange=3000,
+    SafeGun=false,
+    SuperGun=false,
+    GunRange=500,
+    GunAttackMobs=true,
+    GunAttackPlayers=true,
+    GunAttackSea=true, SafeMobs=true, SafePlayers=true, SafeSea=true, SafeRange=500,
+    SuperGun=false, SuperMobs=true, SuperPlayers=true, SuperSea=true, SuperRange=500,
+    Disappear=false, AutoV3=false, AutoV4=false, AutoPvP=false,
+    InfiniteZoom=false, AntiAFK=true, Notifications=true,
+    Fly=false, FlySpeed=250, FlyVertical=180, FlySmooth=true,
+    WalkOnWater=false, AntiLava=false, Noclip=false, InfiniteJump=false,
+    SpeedEnabled=false, SpeedMode="CFrame", SpeedValue=50,
+    TrackerFly=false, TrackerFlySpeed=275, TrackerOrbitRadius=50, TrackerPositionMode="orbit",
+    AutoFlee=false, AutoFleeHP=30,
+    TweenNearest=false, TweenToPlayer=false, TweenSpeed=350,
+    TweenOX=0, TweenOY=1.5, TweenOZ=3.5, InstaTP=false, Spectate=false,
+    SelectedTrackPlayer="Nearest", PredictionStrength=0.12,
+    M1Extender=false, M1Range=50, GunClickSL=false,
+    SilentPlayer=false, SilentNPC=false, AimMode="360", AimPriority="Nearest",
+    ShowFOV=false, FOVMode="V1", FOVRadius=150, AimMaxRange=2000,
+    OnlyPVP=true,
+    Tracer=false, SoruAutoAim=false, SoruAimMode="360", SoruFOVType="V1", InfSoru=false, AutoSoru=false, AutoSoruInterval=1,
+    SoruPriority="Nearest", SoruFOVRadius=150, SoruRange=300, SoruShowFOV=false,
+    ZBoostEnabled=false, ZBoostPower=450, ZBoostDuration=0.55, SkullDash=false, SkullDashCD=0.35, SkullDashLen=190, SkullDashBoost=350, SkullDashAir=400, SkullDashOnlyAir=false,
+    HitboxExpander=false, HitboxSize=12, HitboxVisual=false, HitboxNPCs=false,
+    NoGfxMode="Off", BypassTpNpc=false,
+    AutoStats=false, AutoStatTarget="Melee",
+    CamLockBtn=true, CamLockSmooth=0.25, CamLockDist=12, CamLockHeight=3,
+    CamLockRotate=true, CamLockAutoRelock=true, CamLockPosX=20, CamLockPosY=300,
+    DungeonFruitFA=false, DungeonFruitRange=70, DungeonFruitInterval=0.025,
+    DungeonFruitPlayers=true, DungeonFruitMobs=true, DungeonPreferFruit="Kitsune",
+    DungeonFA=false, DungeonFARange=1000, DungeonFAInterval=0.3, DungeonFAPlayers=true, DungeonFAMobs=true,
+    DungeonGunAura=false, DungeonGunPlayers=true, DungeonGunMobs=true,
+    DungeonESP=false, DungeonMobBring=false, DungeonMobBringRange=300, DungeonMobBringHold=5, BypassTpRange=500, BypassTpMode="Nearest",
+    BypassTpAbove=true, BypassTpHeight=12,
+    LowGraphics=false, DisableShadows=false, NoFog=false, NoParticles=false, StructureTexture=false,
+    ClickSound="None", StatsGui=false, RemoveGhostShip=false,
+    AutoBuso=false, AutoKen=false,
+    MS_NoTextures=false, MS_NoMeshes=false, MS_Vulkan=false, MS_PreferVulkan=false,
+    MS_FpsUnlock=false, MS_LowSky=false, MS_GraySky=false, MS_NoLights=false,
+    MS_TerrainWater=false, MS_FpsBoost=false, MS_AntiLag=false, MS_AntiFreeze=false,
+    MS_Ultra=false, MS_Mega=false, MS_Potato=false,
+}
+for _,cat in ipairs({"Melee","Sword","Fruit","Gun"}) do
+    for _,key in ipairs({"Z","X","C","V","F","TAP"}) do
+        Config["BL_"..cat.."_"..key] = false
+    end
+end
+
+local CONFIG_FILE = "doxi9.00_Config.json"
+local function Notify(t,c,d)
+    if not Config.Notifications then return end
+    pcall(function() WindUI:Notify({Title=t or "doxi9.00", Content=c or "", Duration=d or 2}) end)
+end
+local function SaveConfig()
+    if not writefile then return false end
+    return pcall(function()
+        local data = {}
+        for k,v in pairs(Config) do
+            if type(v)=="boolean" or type(v)=="number" or type(v)=="string" then data[k]=v end
+        end
+        writefile(CONFIG_FILE, HttpService:JSONEncode(data))
+    end) and true
+end
+local function LoadConfig()
+    pcall(function()
+        if not (isfile and readfile) or not isfile(CONFIG_FILE) then return end
+        local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
+        if type(data)~="table" then return end
+        for k,v in pairs(data) do if Config[k]~=nil and type(Config[k])==type(v) then Config[k]=v end end
+    end)
+end
+LoadConfig()
+task.spawn(function() while true do task.wait(6) SaveConfig() end end)
+local function save() task.defer(SaveConfig) end
+
+local character = lp.Character
+if not character then
+    local okc, ch = pcall(function() return lp.CharacterAdded:Wait() end)
+    character = okc and ch or nil
+end
+local humanoidRootPart = character and character:FindFirstChild("HumanoidRootPart")
+local savedZoom = lp.CameraMaxZoomDistance
+lp.CharacterAdded:Connect(function(c) character=c; humanoidRootPart=c:WaitForChild("HumanoidRootPart") end)
+
+-- ==================== SHARED V4 STATE (FIXED SCOPE) ====================
+local isV4Active = false
+
+-- FAST ATTACK (skip when Blox Fruit equipped so fruit M1 / cast works)
+task.spawn(function()
+    while true do
+        task.wait(0.08)
+        if not Config.FastAttack then continue end
+        pcall(function()
+            local char = lp.Character
+            if not char then return end
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then
+                local tip = tool.ToolTip or ""
+                local name = string.lower(tool.Name or "")
+                if tip == "Blox Fruit" or tip == "Gun" or name:find("fruit") then
+                    return
+                end
+            end
+            local myHRP = char:FindFirstChild("HumanoidRootPart")
+            if not myHRP then return end
+            if not Net then return end
+            local RA = Net:FindFirstChild("RE/RegisterAttack") or registerAttack
+            local RH = Net:FindFirstChild("RE/RegisterHit") or registerHit
+            if not RA or not RH then return end
+            local myPos, all = myHRP.Position, {}
+            if Config.FAPlayers then
+                for _,p in pairs(Players:GetPlayers()) do
+                    if p~=lp and p.Character then
+                        local h=p.Character:FindFirstChildOfClass("Humanoid")
+                        local r=p.Character:FindFirstChild("HumanoidRootPart")
+                        local hd=p.Character:FindFirstChild("Head")
+                        if h and r and hd and h.Health>0 and (r.Position-myPos).Magnitude<=Config.FARange then
+                            all[#all+1]={p.Character, hd}
+                        end
+                    end
+                end
+            end
+            if Config.FAMobs then
+                local en=Workspace:FindFirstChild("Enemies")
+                if en then
+                    for _,n in pairs(en:GetChildren()) do
+                        local h=n:FindFirstChildOfClass("Humanoid")
+                        local r=n:FindFirstChild("HumanoidRootPart")
+                        local hd=n:FindFirstChild("Head")
+                        if h and r and hd and h.Health>0 and (r.Position-myPos).Magnitude<=Config.FARange then
+                            all[#all+1]={n, hd}
+                        end
+                    end
+                end
+            end
+            if #all>0 then
+                RA:FireServer(0)
+                local first = all[1]
+                pcall(function() RH:FireServer(first[2], all) end)
+            end
+        end)
+    end
+end)
+
+-- BUY RACE FIXED
+local function tryMany(methods)
+    for _,fn in ipairs(methods) do
+        local ok = pcall(fn)
+        if ok then return true end
+    end
+    return false
+end
+local function BuyCyborgRace()
+    return tryMany({
+        function() CommF:InvokeServer("CyborgTrainer","Buy") end,
+        function() CommF:InvokeServer("CyborgTrainer") end,
+        function() CommF:InvokeServer("BuyRace","Cyborg") end,
+    })
+end
+local function BuyGhoulRace()
+    return tryMany({
+        function() CommF:InvokeServer("Ectoplasm","BuyCheck",4); CommF:InvokeServer("Ectoplasm","Buy",4) end,
+        function() CommF:InvokeServer("Ectoplasm","Change",4) end,
+        function() CommF:InvokeServer("BuyRace","Ghoul") end,
+    })
+end
+local function RerollRace()
+    return tryMany({
+        function() CommF:InvokeServer("BlackbeardReward","Reroll","2") end,
+        function() CommF:InvokeServer("BlackbeardReward","Reroll",2) end,
+        function() CommF:InvokeServer("Alchemist","3") end,
+        function() CommF:InvokeServer("Wenlocktoad","2") end,
+    })
+end
+local function ResetStats()
+    return tryMany({
+        function() CommF:InvokeServer("BlackbeardReward","Refund","2") end,
+        function() CommF:InvokeServer("BlackbeardReward","Refund",2) end,
+        function() CommF:InvokeServer("ResetStats") end,
+    })
+end
+
+-- ==================== AUTO STATS (doxi9.00) ====================
+local STAT_NAMES = {"Melee","Defense","Sword","Gun","Demon Fruit"}
+local autoStatsConn = nil
+
+local function GetStatPoints()
+    local data = lp:FindFirstChild("Data")
+    if data then
+        local p = data:FindFirstChild("Points")
+        if p and type(p.Value) == "number" then return p.Value end
+    end
+    local ls = lp:FindFirstChild("leaderstats")
+    if ls then
+        for _, v in ipairs(ls:GetChildren()) do
+            if string.lower(tostring(v.Name)):find("point", 1, true) and type(v.Value) == "number" then
+                return v.Value
+            end
+        end
+    end
+    return 0
+end
+
+local function AllocatePoint(stat)
+    if not CommF then return false end
+    local s = stat or "Melee"
+    if s == "Blox Fruit" then s = "Demon Fruit" end
+    return tryMany({
+        function() CommF:InvokeServer("AddPoint", s, "Point") end,
+        function() CommF:InvokeServer("AddPoint", s) end,
+        function() CommF:InvokeServer("Point", s) end,
+    })
+end
+
+local function StartAutoStats()
+    if autoStatsConn then return end
+    Config.AutoStats = true
+    autoStatsConn = task.spawn(function()
+        while Config.AutoStats do
+            task.wait(0.12)
+            pcall(function()
+                if GetStatPoints() <= 0 then return end
+                AllocatePoint(Config.AutoStatTarget or "Melee")
+            end)
+        end
+        autoStatsConn = nil
+    end)
+end
+
+local function StopAutoStats()
+    Config.AutoStats = false
+    autoStatsConn = nil
+end
+
+-- BRING MOBS
+RunService.Heartbeat:Connect(function()
+    if not Config.BringMobs then return end
+    pcall(function()
+        local hrp = humanoidRootPart; if not hrp then return end
+        if sethiddenproperty then pcall(function() sethiddenproperty(lp,"SimulationRadius",math.huge) end) end
+        local en = Workspace:FindFirstChild("Enemies"); if not en then return end
+        for _,enemy in ipairs(en:GetChildren()) do
+            local eH = enemy:FindFirstChildOfClass("Humanoid")
+            local eR = enemy:FindFirstChild("HumanoidRootPart")
+            if eH and eR and eH.Health>0 and (eR.Position-hrp.Position).Magnitude<=Config.BringRange then
+                eR.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y-18, hrp.Position.Z)
+                eR.CanCollide=false; eH.WalkSpeed=0; eH.JumpPower=0
+            end
+        end
+    end)
+end)
+
+-- AUTO FLEE
+local fleeConn, fleeTP = nil, false
+local function GetFleeDest()
+    local pid=game.PlaceId
+    if pid==4442272183 or pid==79091703265657 then return Vector3.new(923,126,32852) end
+    if pid==7449423635 or pid==100117331123089 then return Vector3.new(-5027.03,316.43,-3206.07) end
+end
+local function StartAutoFlee()
+    if fleeConn then return end
+    fleeConn = task.spawn(function()
+        while Config.AutoFlee do
+            task.wait()
+            pcall(function()
+                local char=lp.Character
+                local hum=char and char:FindFirstChildOfClass("Humanoid")
+                local hrp=char and char:FindFirstChild("HumanoidRootPart")
+                if not hum or not hrp or hum.Health<=0 then return end
+                local hp=(hum.Health/hum.MaxHealth)*100
+                if hp <= Config.AutoFleeHP then
+                    if not fleeTP then
+                        fleeTP=true
+                        local d=GetFleeDest()
+                        if d then pcall(function() CommF:InvokeServer("requestEntrance",d) end) end
+                    end
+                    local dt=task.wait()
+                    hrp.AssemblyLinearVelocity=Vector3.zero
+                    hum:ChangeState(Enum.HumanoidStateType.Physics)
+                    hrp.CFrame=CFrame.new(hrp.Position+Vector3.new(0,530*dt,300*dt))*(hrp.CFrame-hrp.Position)
+                elseif fleeTP then
+                    fleeTP=false
+                    hum.PlatformStand=false
+                    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                end
+            end)
+        end
+        fleeConn=nil; fleeTP=false
+    end)
+end
+local function StopAutoFlee() Config.AutoFlee=false; fleeConn=nil; fleeTP=false end
+
+-- AUTO BUFFS
+task.spawn(function() while true do task.wait(1) if Config.AutoV3 and CommE then pcall(function() CommE:FireServer("ActivateAbility") end) end end end)
+task.spawn(function()
+    while true do
+        task.wait(0.35)
+        if Config.AutoV4 then
+            pcall(function()
+                local char = lp.Character
+                if not char then return end
+                local energy = char:FindFirstChild("RaceEnergy")
+                local transformed = char:FindFirstChild("RaceTransformed")
+                if energy and transformed and energy.Value >= 1 and not transformed.Value then
+                    local aw = char:FindFirstChild("Awakening") or (lp.Backpack and lp.Backpack:FindFirstChild("Awakening"))
+                    if aw then
+                        local rf = aw:FindFirstChild("RemoteFunction") or aw:FindFirstChildWhichIsA("RemoteFunction")
+                        if rf then
+                            pcall(function() rf:InvokeServer({ true }) end)
+                            pcall(function() rf:InvokeServer(true) end)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+task.spawn(function() while true do task.wait(30) if Config.AutoPvP then pcall(function() CommF:InvokeServer("EnablePvp") end) end end end)
+task.spawn(function()
+    while true do
+        task.wait(0.8)
+        if Config.AutoBuso then pcall(function() CommF:InvokeServer("Buso") end) end
+        if Config.AutoKen then pcall(function() CommF:InvokeServer("Ken",true) end) end
+    end
+end)
+
+
+-- FLY
+local flyBV, flyBG, flyConn, holdUp, holdDown
+local flyNoclip = {}
+local function flySetNoclip(on)
+	local char = lp.Character
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if on then
+				if flyNoclip[part] == nil then flyNoclip[part] = part.CanCollide end
+				part.CanCollide = false
+			else
+				if flyNoclip[part] ~= nil then part.CanCollide = flyNoclip[part] end
+			end
+		end
+	end
+	if not on then flyNoclip = {} end
+end
+local function destroyFlyMovers()
+	pcall(function() if flyBV then flyBV:Destroy() end end)
+	pcall(function() if flyBG then flyBG:Destroy() end end)
+	flyBV, flyBG = nil, nil
+end
+local function cleanupFly()
+	if flyConn then flyConn:Disconnect(); flyConn = nil end
+	destroyFlyMovers()
+	flySetNoclip(false)
+	local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+	if hum then pcall(function() hum.PlatformStand = false end) end
+end
+local function ensureFlyMovers(hrp)
+	if not hrp then return end
+	if not flyBV or not flyBV.Parent then
+		flyBV = Instance.new("BodyVelocity")
+		flyBV.Name = "doxi9FlyBV"
+		flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		flyBV.Velocity = Vector3.zero
+		flyBV.Parent = hrp
+	end
+	if not flyBG or not flyBG.Parent then
+		flyBG = Instance.new("BodyGyro")
+		flyBG.Name = "doxi9FlyBG"
+		flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+		flyBG.P = 3e4
+		flyBG.Parent = hrp
+	end
+end
+local function startFly()
+	cleanupFly()
+	local hrp = humanoidRootPart
+	local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+	Config.Fly = true
+	hum.PlatformStand = true
+	flySetNoclip(true)
+	ensureFlyMovers(hrp)
+	flyConn = RunService.Heartbeat:Connect(function(dt)
+		if not Config.Fly then return end
+		hrp = humanoidRootPart
+		hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum or hum.Health <= 0 then return end
+		ensureFlyMovers(hrp)
+		hum.PlatformStand = true
+		flySetNoclip(true)
+		local camCF = Camera.CFrame
+		local look, right = camCF.LookVector, camCF.RightVector
+		local move = Vector3.zero
+		if UIS:IsKeyDown(Enum.KeyCode.W) then move = move + look end
+		if UIS:IsKeyDown(Enum.KeyCode.S) then move = move - look end
+		if UIS:IsKeyDown(Enum.KeyCode.A) then move = move - right end
+		if UIS:IsKeyDown(Enum.KeyCode.D) then move = move + right end
+		local md = hum.MoveDirection
+		if md.Magnitude > 0.08 then
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			local flatRight = Vector3.new(right.X, 0, right.Z)
+			if flatLook.Magnitude > 0.01 then flatLook = flatLook.Unit end
+			if flatRight.Magnitude > 0.01 then flatRight = flatRight.Unit end
+			local flatMd = Vector3.new(md.X, 0, md.Z)
+			local fwd, str = 0, 0
+			if flatMd.Magnitude > 0.01 then
+				flatMd = flatMd.Unit
+				fwd = flatMd:Dot(flatLook)
+				str = flatMd:Dot(flatRight)
+			end
+			local stick = look * fwd + right * str
+			if stick.Magnitude > 0.01 then
+				move = move + stick.Unit * math.clamp(md.Magnitude, 0, 1)
+			end
+		end
+		if holdUp then move = move + Vector3.new(0, 1, 0) end
+		if holdDown then move = move - Vector3.new(0, 1, 0) end
+		local targetVel = Vector3.zero
+		if move.Magnitude > 0.05 then
+			move = move.Unit
+			targetVel = Vector3.new(move.X * (Config.FlySpeed or 250), move.Y * (Config.FlyVertical or 180), move.Z * (Config.FlySpeed or 250))
+		end
+		if Config.FlySmooth ~= false then
+			flyBV.Velocity = flyBV.Velocity:Lerp(targetVel, math.clamp(dt * 12, 0.1, 0.5))
+		else
+			flyBV.Velocity = targetVel
+		end
+		flyBG.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + look)
+	end)
+end
+local function stopFly()
+	Config.Fly = false
+	cleanupFly()
+end
+UIS.InputBegan:Connect(function(i, g)
+	if g then return end
+	if i.KeyCode == Enum.KeyCode.Space then holdUp = true
+	elseif i.KeyCode == Enum.KeyCode.LeftShift then holdDown = true end
+end)
+UIS.InputEnded:Connect(function(i)
+	if i.KeyCode == Enum.KeyCode.Space then holdUp = false
+	elseif i.KeyCode == Enum.KeyCode.LeftShift then holdDown = false end
+end)
+lp.CharacterAdded:Connect(function()
+	destroyFlyMovers()
+	flyNoclip = {}
+	task.wait(0.6)
+	if Config.Fly then startFly() end
+end)
+
+
+-- TRACKER
+local trackerConn
+local function StartTrackerFly()
+    if trackerConn then return end
+    Config.TrackerFly=true
+    trackerConn=RunService.Heartbeat:Connect(function()
+        if not Config.TrackerFly or Config.Fly then return end
+        local hrp=humanoidRootPart; if not hrp then return end
+        local closest,dist=nil,math.huge
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p~=lp and p.Character then
+                local r=p.Character:FindFirstChild("HumanoidRootPart")
+                local h=p.Character:FindFirstChildOfClass("Humanoid")
+                if r and h and h.Health>0 then
+                    local d=(r.Position-hrp.Position).Magnitude
+                    if d<dist then dist=d; closest=r end
+                end
+            end
+        end
+        if closest and dist>8 then
+            local dir=(closest.Position-hrp.Position)
+            if dir.Magnitude>0 then
+                local step=math.min(Config.TrackerFlySpeed*0.03, dir.Magnitude-Config.TrackerOrbitRadius)
+                if step>0 then hrp.CFrame=hrp.CFrame+dir.Unit*step end
+            end
+        end
+    end)
+end
+local function StopTrackerFly()
+    Config.TrackerFly=false
+    if trackerConn then trackerConn:Disconnect(); trackerConn=nil end
+end
+
+-- SPEED
+RunService.Heartbeat:Connect(function()
+    if not Config.SpeedEnabled or Config.Fly or Config.TrackerFly then return end
+    local char=lp.Character
+    local hrp=char and char:FindFirstChild("HumanoidRootPart")
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+    local md=hum.MoveDirection
+    if Config.SpeedMode=="WalkSpeed" then hum.WalkSpeed=Config.SpeedValue
+    elseif Config.SpeedMode=="CFrame" and md.Magnitude>0 then hrp.CFrame=hrp.CFrame+md*(Config.SpeedValue/100)
+    elseif Config.SpeedMode=="Velocity" and md.Magnitude>0 then
+        hrp.AssemblyLinearVelocity=Vector3.new(md.X*Config.SpeedValue, hrp.AssemblyLinearVelocity.Y, md.Z*Config.SpeedValue)
+    end
+end)
+
+-- BYPASS TP
+local bypassConn
+local function StartBypassTp()
+    if bypassConn then return end
+    bypassConn=task.spawn(function()
+        while Config.BypassTpNpc do
+            task.wait(0.15)
+            pcall(function()
+                local char=lp.Character
+                local hrp=char and char:FindFirstChild("HumanoidRootPart")
+                if not hrp then return end
+                local en=Workspace:FindFirstChild("Enemies"); if not en then return end
+                local list={}
+                for _,npc in ipairs(en:GetChildren()) do
+                    local r=npc:FindFirstChild("HumanoidRootPart")
+                    local h=npc:FindFirstChildOfClass("Humanoid")
+                    if r and h and h.Health>0 and (r.Position-hrp.Position).Magnitude<=Config.BypassTpRange then
+                        list[#list+1]={root=r, dist=(r.Position-hrp.Position).Magnitude}
+                    end
+                end
+                if #list==0 then
+                    local hum=char:FindFirstChildOfClass("Humanoid")
+                    if hum then hum.PlatformStand=false; hum.WalkSpeed=16 end
+                    return
+                end
+                table.sort(list, function(a,b) return a.dist<b.dist end)
+                if Config.BypassTpMode=="Nearest" then
+                    local y=Config.BypassTpAbove and Config.BypassTpHeight or 3
+                    hrp.AssemblyLinearVelocity=Vector3.zero
+                    local hum=char:FindFirstChildOfClass("Humanoid")
+                    if hum then hum.PlatformStand=true; hum.WalkSpeed=0 end
+                    hrp.CFrame=CFrame.new(list[1].root.Position+Vector3.new(0,y,0))
+                elseif Config.BypassTpMode=="Bring to Me" then
+                    for _,item in ipairs(list) do
+                        item.root.CFrame=CFrame.new(hrp.Position+Vector3.new(0,-8,0))
+                        item.root.CanCollide=false
+                    end
+                end
+            end)
+        end
+        bypassConn=nil
+    end)
+end
+local function StopBypassTp()
+    Config.BypassTpNpc=false; bypassConn=nil
+    local hum=lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.PlatformStand=false; hum.WalkSpeed=16 end
+end
+
+
+-- GUN AURA
+Config.SafeGun = Config.SafeGun or false
+Config.SuperGun = Config.SuperGun or false
+Config.GunRange = Config.GunRange or 500
+Config.GunAttackMobs = Config.GunAttackMobs ~= false
+Config.GunAttackPlayers = Config.GunAttackPlayers ~= false
+Config.GunAttackSea = Config.GunAttackSea ~= false
+task.spawn(function()
+    local _RS = game:GetService("ReplicatedStorage")
+    local _DragonNet = _RS:WaitForChild("Modules"):WaitForChild("Net")
+    local _ShootGunEvent = _DragonNet:WaitForChild("RE/ShootGunEvent")
+    local _Validator2 = _RS:WaitForChild("Remotes"):WaitForChild("Validator2")
+    local _getupval = debug.getupvalue or getupvalue
+    local _setupval = debug.setupvalue or setupvalue
+    local _getupvals = debug.getupvalues or getupvalues
+    local _ShootFunction = nil
+    local _V_Idx = {v26=12,v22=13,v25=14,v21=15,v23=16,v24=17,v27=18}
+    local function _InitDragonGun()
+        local ok,result = pcall(require, _RS:WaitForChild("Controllers"):WaitForChild("CombatController"))
+        if ok and type(result)=="table" and result.Attack then _ShootFunction = _getupval(result.Attack,9) end
+    end
+    local function _GetNextValidator()
+        if not _ShootFunction then _InitDragonGun() end
+        if not _ShootFunction then return 0,0 end
+        local upvals = _getupvals(_ShootFunction)
+        if not upvals then return 0,0 end
+        if upvals[_V_Idx.v21] ~= 727595 then
+            for i,v in pairs(upvals) do
+                if v == 727595 then
+                    local offset = i-15
+                    _V_Idx.v21=i; _V_Idx.v22=13+offset; _V_Idx.v23=16+offset; _V_Idx.v24=17+offset
+                    _V_Idx.v26=12+offset; _V_Idx.v25=14+offset; _V_Idx.v27=18+offset
+                    break
+                end
+            end
+        end
+        local v1=_getupval(_ShootFunction,_V_Idx.v21); local v2=_getupval(_ShootFunction,_V_Idx.v22)
+        local v3=_getupval(_ShootFunction,_V_Idx.v23); local v4=_getupval(_ShootFunction,_V_Idx.v24)
+        local v5=_getupval(_ShootFunction,_V_Idx.v25); local v6=_getupval(_ShootFunction,_V_Idx.v26)
+        local v7=_getupval(_ShootFunction,_V_Idx.v27)
+        if not(v1 and v2 and v3 and v4 and v5 and v6 and v7) then return 0,0 end
+        local v8=v6*v2; local v9=(v5*v2+v6*v1)%v3
+        v9=(v9*v3+v8)%v4; v5=math.floor(v9/v3); v6=v9-v5*v3; v7=v7+1
+        _setupval(_ShootFunction,_V_Idx.v25,v5); _setupval(_ShootFunction,_V_Idx.v26,v6); _setupval(_ShootFunction,_V_Idx.v27,v7)
+        return math.floor(v9/v4*16777215),v7
+    end
+    local _seaKeywords={"seabeast","leviathan","islandempre","tidekeeper","seadeity","terrorshark","megalodont","giantseaturt","seaserpent","wyrm","krakion","tidalwave","abyssal","seamonster","seaevent","raidboss","colosseum"}
+    local _seaNames={"sea beast","leviathan","island empress","tide keeper","sea deity","terrorshark","megalodontus","giant sea turtle","sea serpent","wyrm","krakion","tidal wave beast","abyssal creature","sea monster"}
+    local _seaFolders={"SeaBeast","SeaBeasts","SeaEvent","SeaEvents","Raid","Raids","SeaMonster","SeaMonsters"}
+    local function _GetBestPart(model)
+        local r=model:FindFirstChild("HumanoidRootPart"); if r then return r end
+        local h=model:FindFirstChild("Head"); if h then return h end
+        local fallback=nil; local biggest=0
+        for _,p in pairs(model:GetDescendants()) do
+            if p:IsA("BasePart") and not p.Name:lower():find("hitbox") then
+                local sz=p.Size.Magnitude; if sz>biggest then biggest=sz; fallback=p end
+            end
+        end
+        return fallback
+    end
+    local function _IsSeaModel(obj)
+        if not obj:IsA("Model") then return false end
+        if Players:GetPlayerFromCharacter(obj) then return false end
+        local nameClean=obj.Name:lower():gsub("%s+",""):gsub("%d+","")
+        for _,kw in ipairs(_seaKeywords) do if nameClean:find(kw,1,true) then return true end end
+        local nameSpaced=obj.Name:lower():gsub("%d+",""):gsub("(%l)(%u)","%1 %2"):gsub("%s+"," "):match("^%s*(.-)%s*$")
+        for _,sn in ipairs(_seaNames) do if nameSpaced==sn or nameSpaced:find(sn,1,true) then return true end end
+        local pn=obj.Parent and obj.Parent.Name or ""
+        if obj:FindFirstChildOfClass("Humanoid") and pn~="Enemies" and pn~="Characters" then return true end
+        return false
+    end
+    local function _GetClosestSafe()
+        local char=lp.Character; local root=char and char:FindFirstChild("HumanoidRootPart"); if not root then return nil end
+        local closest,dist=nil,math.huge; local myPos=root.Position
+        local cfg={Enabled=Config.SafeGun,Range=Config.GunRange,AttackMobs=Config.GunAttackMobs,AttackPlayers=Config.GunAttackPlayers,AttackSea=Config.GunAttackSea}
+        if cfg.AttackMobs then
+            local ef=workspace:FindFirstChild("Enemies")
+            if ef then for _,enemy in pairs(ef:GetChildren()) do
+                local h=enemy:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart(enemy)
+                if h and h.Health>0 and r then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end
+            end end
+        end
+        if cfg.AttackPlayers then
+            for _,player in pairs(Players:GetPlayers()) do
+                if player~=lp and player.Character then
+                    local h=player.Character:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart(player.Character)
+                    if h and h.Health>0 and r then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end
+                end
+            end
+        end
+        if cfg.AttackSea then
+            for _,fname in ipairs(_seaFolders) do
+                local sf=workspace:FindFirstChild(fname)
+                if sf then for _,enemy in pairs(sf:GetChildren()) do
+                    if enemy:IsA("Model") then
+                        local h=enemy:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart(enemy)
+                        if r then local alive=true; if h then alive=(h.Health>0) end
+                            if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                    end
+                end end
+            end
+            for _,obj in pairs(workspace:GetChildren()) do
+                if _IsSeaModel(obj) then
+                    local r=_GetBestPart(obj)
+                    if r then local alive=true; local h=obj:FindFirstChildOfClass("Humanoid"); if h then alive=(h.Health>0) end
+                        if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                end
+            end
+            for _,folder in pairs(workspace:GetChildren()) do
+                if folder:IsA("Folder") or folder:IsA("Model") then
+                    local fn=folder.Name:lower()
+                    if fn:find("sea") or fn:find("event") or fn:find("beast") or fn:find("raid") then
+                        for _,child in pairs(folder:GetChildren()) do
+                            if child:IsA("Model") and not Players:GetPlayerFromCharacter(child) then
+                                local r=_GetBestPart(child)
+                                if r then local alive=true; local h=child:FindFirstChildOfClass("Humanoid"); if h then alive=(h.Health>0) end
+                                    if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return closest
+    end
+    local _cachedToolSafe=nil; local _cachedTargetSafe=nil; local _timerSafe=0
+    while true do
+        if not Config.SafeGun then task.wait(0.05); continue end
+        pcall(function()
+            local char=lp.Character; if not char then return end
+            if not _cachedToolSafe or not _cachedToolSafe.Parent or _cachedToolSafe.ToolTip~="Gun" then
+                _cachedToolSafe=char:FindFirstChildOfClass("Tool")
+                if not _cachedToolSafe or _cachedToolSafe.ToolTip~="Gun" then _cachedToolSafe=nil; return end
+            end
+            _timerSafe=_timerSafe+1
+            if _timerSafe>=3 or not _cachedTargetSafe or not _cachedTargetSafe.Parent then
+                _cachedTargetSafe=_GetClosestSafe(); _timerSafe=0
+            end
+            if not _cachedTargetSafe then return end
+            local valCode,valCount=_GetNextValidator()
+            if valCode~=0 then _Validator2:FireServer(valCode,valCount) end
+            _cachedToolSafe:SetAttribute("LocalOverheat",0)
+            _cachedToolSafe:SetAttribute("LocalTotalShots",(_cachedToolSafe:GetAttribute("LocalTotalShots") or 0)+1)
+            _ShootGunEvent:FireServer(_cachedTargetSafe.Position,{_cachedTargetSafe})
+        end)
+        task.wait(0.03)
+    end
+end)
+task.spawn(function()
+    local _RS2 = game:GetService("ReplicatedStorage")
+    local _DragonNet2 = _RS2:WaitForChild("Modules"):WaitForChild("Net")
+    local _ShootGunEvent2 = _DragonNet2:WaitForChild("RE/ShootGunEvent")
+    local _Validator2b = _RS2:WaitForChild("Remotes"):WaitForChild("Validator2")
+    local _getupval2 = debug.getupvalue or getupvalue
+    local _setupval2 = debug.setupvalue or setupvalue
+    local _getupvals2 = debug.getupvalues or getupvalues
+    local _ShootFunction2 = nil
+    local _V_Idx2 = {v26=12,v22=13,v25=14,v21=15,v23=16,v24=17,v27=18}
+    local function _InitDragonGun2()
+        local ok,result = pcall(require, _RS2:WaitForChild("Controllers"):WaitForChild("CombatController"))
+        if ok and type(result)=="table" and result.Attack then _ShootFunction2 = _getupval2(result.Attack,9) end
+    end
+    local function _GetNextValidator2()
+        if not _ShootFunction2 then _InitDragonGun2() end
+        if not _ShootFunction2 then return 0,0 end
+        local upvals = _getupvals2(_ShootFunction2)
+        if not upvals then return 0,0 end
+        if upvals[_V_Idx2.v21] ~= 727595 then
+            for i,v in pairs(upvals) do
+                if v == 727595 then
+                    local offset = i-15
+                    _V_Idx2.v21=i; _V_Idx2.v22=13+offset; _V_Idx2.v23=16+offset; _V_Idx2.v24=17+offset
+                    _V_Idx2.v26=12+offset; _V_Idx2.v25=14+offset; _V_Idx2.v27=18+offset
+                    break
+                end
+            end
+        end
+        local v1=_getupval2(_ShootFunction2,_V_Idx2.v21); local v2=_getupval2(_ShootFunction2,_V_Idx2.v22)
+        local v3=_getupval2(_ShootFunction2,_V_Idx2.v23); local v4=_getupval2(_ShootFunction2,_V_Idx2.v24)
+        local v5=_getupval2(_ShootFunction2,_V_Idx2.v25); local v6=_getupval2(_ShootFunction2,_V_Idx2.v26)
+        local v7=_getupval2(_ShootFunction2,_V_Idx2.v27)
+        if not(v1 and v2 and v3 and v4 and v5 and v6 and v7) then return 0,0 end
+        local v8=v6*v2; local v9=(v5*v2+v6*v1)%v3
+        v9=(v9*v3+v8)%v4; v5=math.floor(v9/v3); v6=v9-v5*v3; v7=v7+1
+        _setupval2(_ShootFunction2,_V_Idx2.v25,v5); _setupval2(_ShootFunction2,_V_Idx2.v26,v6); _setupval2(_ShootFunction2,_V_Idx2.v27,v7)
+        return math.floor(v9/v4*16777215),v7
+    end
+    local _seaKeywords2={"seabeast","leviathan","islandempre","tidekeeper","seadeity","terrorshark","megalodont","giantseaturt","seaserpent","wyrm","krakion","tidalwave","abyssal","seamonster","seaevent","raidboss","colosseum"}
+    local _seaNames2={"sea beast","leviathan","island empress","tide keeper","sea deity","terrorshark","megalodontus","giant sea turtle","sea serpent","wyrm","krakion","tidal wave beast","abyssal creature","sea monster"}
+    local _seaFolders2={"SeaBeast","SeaBeasts","SeaEvent","SeaEvents","Raid","Raids","SeaMonster","SeaMonsters"}
+    local function _GetBestPart2(model)
+        local r=model:FindFirstChild("HumanoidRootPart"); if r then return r end
+        local h=model:FindFirstChild("Head"); if h then return h end
+        local fallback=nil; local biggest=0
+        for _,p in pairs(model:GetDescendants()) do
+            if p:IsA("BasePart") and not p.Name:lower():find("hitbox") then
+                local sz=p.Size.Magnitude; if sz>biggest then biggest=sz; fallback=p end
+            end
+        end
+        return fallback
+    end
+    local function _IsSeaModel2(obj)
+        if not obj:IsA("Model") then return false end
+        if Players:GetPlayerFromCharacter(obj) then return false end
+        local nameClean=obj.Name:lower():gsub("%s+",""):gsub("%d+","")
+        for _,kw in ipairs(_seaKeywords2) do if nameClean:find(kw,1,true) then return true end end
+        local nameSpaced=obj.Name:lower():gsub("%d+",""):gsub("(%l)(%u)","%1 %2"):gsub("%s+"," "):match("^%s*(.-)%s*$")
+        for _,sn in ipairs(_seaNames2) do if nameSpaced==sn or nameSpaced:find(sn,1,true) then return true end end
+        local pn=obj.Parent and obj.Parent.Name or ""
+        if obj:FindFirstChildOfClass("Humanoid") and pn~="Enemies" and pn~="Characters" then return true end
+        return false
+    end
+    local function _GetClosestSuper()
+        local char=lp.Character; local root=char and char:FindFirstChild("HumanoidRootPart"); if not root then return nil end
+        local closest,dist=nil,math.huge; local myPos=root.Position
+        local cfg={Enabled=Config.SuperGun,Range=Config.GunRange,AttackMobs=Config.GunAttackMobs,AttackPlayers=Config.GunAttackPlayers,AttackSea=Config.GunAttackSea}
+        if cfg.AttackMobs then
+            local ef=workspace:FindFirstChild("Enemies")
+            if ef then for _,enemy in pairs(ef:GetChildren()) do
+                local h=enemy:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart2(enemy)
+                if h and h.Health>0 and r then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end
+            end end
+        end
+        if cfg.AttackPlayers then
+            for _,player in pairs(Players:GetPlayers()) do
+                if player~=lp and player.Character then
+                    local h=player.Character:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart2(player.Character)
+                    if h and h.Health>0 and r then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end
+                end
+            end
+        end
+        if cfg.AttackSea then
+            for _,fname in ipairs(_seaFolders2) do
+                local sf=workspace:FindFirstChild(fname)
+                if sf then for _,enemy in pairs(sf:GetChildren()) do
+                    if enemy:IsA("Model") then
+                        local h=enemy:FindFirstChildOfClass("Humanoid"); local r=_GetBestPart2(enemy)
+                        if r then local alive=true; if h then alive=(h.Health>0) end
+                            if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                    end
+                end end
+            end
+            for _,obj in pairs(workspace:GetChildren()) do
+                if _IsSeaModel2(obj) then
+                    local r=_GetBestPart2(obj)
+                    if r then local alive=true; local h=obj:FindFirstChildOfClass("Humanoid"); if h then alive=(h.Health>0) end
+                        if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                end
+            end
+            for _,folder in pairs(workspace:GetChildren()) do
+                if folder:IsA("Folder") or folder:IsA("Model") then
+                    local fn=folder.Name:lower()
+                    if fn:find("sea") or fn:find("event") or fn:find("beast") or fn:find("raid") then
+                        for _,child in pairs(folder:GetChildren()) do
+                            if child:IsA("Model") and not Players:GetPlayerFromCharacter(child) then
+                                local r=_GetBestPart2(child)
+                                if r then local alive=true; local h=child:FindFirstChildOfClass("Humanoid"); if h then alive=(h.Health>0) end
+                                    if alive then local d=(r.Position-myPos).Magnitude; if d<dist and d<=cfg.Range then dist=d; closest=r end end end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return closest
+    end
+    local _cachedToolSuper=nil; local _cachedTargetSuper=nil; local _timerSuper=0
+    while true do
+        if not Config.SuperGun then task.wait(0.05); continue end
+        pcall(function()
+            local char=lp.Character; if not char then return end
+            if not _cachedToolSuper or not _cachedToolSuper.Parent or _cachedToolSuper.ToolTip~="Gun" then
+                _cachedToolSuper=char:FindFirstChildOfClass("Tool")
+                if not _cachedToolSuper or _cachedToolSuper.ToolTip~="Gun" then _cachedToolSuper=nil; return end
+            end
+            _timerSuper=_timerSuper+1
+            if _timerSuper>=3 or not _cachedTargetSuper or not _cachedTargetSuper.Parent then
+                _cachedTargetSuper=_GetClosestSuper(); _timerSuper=0
+            end
+            if not _cachedTargetSuper then return end
+            local valCode,valCount=_GetNextValidator2()
+            if valCode~=0 then _Validator2b:FireServer(valCode,valCount) end
+            _cachedToolSuper:SetAttribute("LocalOverheat",0)
+            _cachedToolSuper:SetAttribute("LocalTotalShots",(_cachedToolSuper:GetAttribute("LocalTotalShots") or 0)+1)
+            _ShootGunEvent2:FireServer(_cachedTargetSuper.Position,{_cachedTargetSuper})
+        end)
+        task.wait(0.001)
+    end
+end)
+
+-- DISAPPEAR
+local disappearOn=false
+local function setDisappear(on)
+    disappearOn=on; Config.Disappear=on
+    if not on then return end
+    task.spawn(function()
+        while Config.Disappear do
+            task.wait(0.1)
+            pcall(function()
+                if sethiddenproperty then sethiddenproperty(lp,"SimulationRadius",math.huge) end
+                local en=Workspace:FindFirstChild("Enemies")
+                if en then for _,m in ipairs(en:GetChildren()) do
+                    local r=m:FindFirstChild("HumanoidRootPart")
+                    if r then r.CFrame=CFrame.new(0,-500,0) end
+                end end
+            end)
+        end
+    end)
+end
+UIS.InputBegan:Connect(function(i,g) if g then return end if i.KeyCode==Enum.KeyCode.P then setDisappear(not Config.Disappear) end end)
+
+pcall(function() lp.Idled:Connect(function()
+    if Config.AntiAFK then local vu=game:GetService("VirtualUser"); vu:CaptureController(); vu:ClickButton2(Vector2.zero) end
+end) end)
+
+
+
+-- ==================== ALLY + PVP CHECK (SHARED) ====================
+local function hasPVP(p)
+    if not p then return false end
+    if p:GetAttribute("PvpDisabled") == true then return false end
+    if p:GetAttribute("Pvp") == false or p:GetAttribute("PVP") == false then return false end
+
+    local ls = p:FindFirstChild("leaderstats")
+    if ls and ls:FindFirstChild("PVP") then
+        local v = ls.PVP.Value
+        if v == "Disabled" or v == false or v == 0 or v == "Off" then return false end
+    end
+
+    if p:GetAttribute("PvpDisabled") == false then return true end
+    if p:GetAttribute("InCombat") == true or p:GetAttribute("CombatPd") == true then return true end
+    if p:GetAttribute("Pvp") == true or p:GetAttribute("PVP") == true then return true end
+
+    for name, value in pairs(p:GetAttributes()) do
+        local n = string.lower(tostring(name))
+        if n:find("pvp", 1, true) then
+            if value == true or value == "Enabled" or value == 1 then return true end
+            if value == false or value == "Disabled" or value == 0 then return false end
+        end
+    end
+
+    if ls and ls:FindFirstChild("PVP") then
+        local v = ls.PVP.Value
+        if v == "Enabled" or v == true or v == 1 then return true end
+    end
+
+    return true
+end
+
+local function isAllyPlayer(p)
+    if not p or p == lp then return true end
+    local mt, tt = lp.Team, p.Team
+    if mt and tt and mt.Name == "Marines" and tt.Name == "Marines" then return true end
+    if p:GetAttribute("Ally") == true then return true end
+    local myCrew = lp:GetAttribute("Crew")
+    local theirCrew = p:GetAttribute("Crew")
+    if myCrew and theirCrew and myCrew == theirCrew then return true end
+    if p:GetAttribute("Ally") == lp.UserId then return true end
+    return false
+end
+
+local function isValidTarget(p)
+    if not p or p == lp then return false end
+    if isAllyPlayer(p) then return false end
+    if Config.OnlyPVP and not hasPVP(p) then return false end
+    return true
+end
+
+-- ==================== TWEEN / INSTA / SPECTATE ====================
+local activeTrackTween = nil
+local function getTrackTargetHRP()
+    local name = Config.SelectedTrackPlayer or "Nearest"
+    if name ~= "Nearest" then
+        local p = Players:FindFirstChild(name)
+        if p and p.Character and isValidTarget(p) then
+            return p.Character:FindFirstChild("HumanoidRootPart"), p
+        end
+        return nil, nil
+    end
+    local my = humanoidRootPart
+    if not my then return nil, nil end
+    local best, bd, bp = nil, math.huge, nil
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp and p.Character and isValidTarget(p) then
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            local h = p.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then
+                local d = (r.Position - my.Position).Magnitude
+                if d < bd then bd = d; best = r; bp = p end
+            end
+        end
+    end
+    return best, bp
+end
+RunService.Heartbeat:Connect(function()
+    if not (Config.TweenNearest or Config.TweenToPlayer or Config.InstaTP) then return end
+    if Config.TrackerFly or Config.Fly then return end
+    pcall(function()
+        local hrp = humanoidRootPart
+        if not hrp then return end
+        local targetHRP = getTrackTargetHRP()
+        if not targetHRP then return end
+        local ox, oy, oz = Config.TweenOX or 0, Config.TweenOY or 1.5, Config.TweenOZ or 3.5
+        local pred = targetHRP.Position + (targetHRP.AssemblyLinearVelocity * (Config.PredictionStrength or 0.12))
+        local dest = CFrame.new(pred) * CFrame.new(ox, oy, oz)
+        if Config.InstaTP then
+            hrp.CFrame = dest
+            hrp.AssemblyLinearVelocity = Vector3.zero
+        else
+            local dist = (dest.Position - hrp.Position).Magnitude
+            local speed = Config.TweenSpeed or 350
+            if activeTrackTween then pcall(function() activeTrackTween:Cancel() end) end
+            activeTrackTween = TweenService:Create(hrp, TweenInfo.new(math.max(dist / speed, 0.05), Enum.EasingStyle.Linear), { CFrame = dest })
+            activeTrackTween:Play()
+        end
+    end)
+end)
+RunService.RenderStepped:Connect(function()
+    if not Config.Spectate then return end
+    pcall(function()
+        local _, plr = getTrackTargetHRP()
+        if plr and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if hum then Workspace.CurrentCamera.CameraSubject = hum end
+        end
+    end)
+end)
+
+
+-- ==================== INF SORU + AUTO SORU ====================
+local InfSoruConn = nil
+local AutoSoruConn = nil
+
+local function EnforceInfSoru(char)
+    if not char then return end
+    if Config.InfSoru then
+        pcall(function() char:SetAttribute("FlashstepCooldown", 1) end)
+    end
+    char.AttributeChanged:Connect(function(attr)
+        if attr == "FlashstepCooldown" and Config.InfSoru then
+            if char:GetAttribute("FlashstepCooldown") ~= 1 then
+                pcall(function() char:SetAttribute("FlashstepCooldown", 1) end)
+            end
+        end
+    end)
+end
+
+lp.CharacterAdded:Connect(function(c)
+    task.wait(0.3)
+    EnforceInfSoru(c)
+end)
+if lp.Character then EnforceInfSoru(lp.Character) end
+
+task.spawn(function()
+    while true do
+        task.wait(0.4)
+        if Config.InfSoru and lp.Character then
+            pcall(function() lp.Character:SetAttribute("FlashstepCooldown", 1) end)
+        end
+    end
+end)
+
+local function SoruToPosition(targetPos)
+    local char = lp.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum or hum.Health <= 0 then return end
+    local startCF = hrp.CFrame
+    local finalCF = (startCF - startCF.Position) + targetPos + Vector3.new(0, hrp.Size.Y * 1.5, 0)
+    local randomId = math.random(1, 999999999)
+    pcall(function()
+        if CommE then
+            CommE:FireServer("Soru", startCF, finalCF, workspace:GetServerTimeNow(), randomId)
+        end
+    end)
+end
+
+local function GetClosestForAutoSoru()
+    local best, bd = nil, math.huge
+    local hrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local maxR = Config.SoruRange or 300
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp and p.Character and isValidTarget(p) then
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            local h = p.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then
+                local d = (r.Position - hrp.Position).Magnitude
+                if d < bd and d <= maxR then
+                    bd = d
+                    best = r
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function StartAutoSoru()
+    if AutoSoruConn then return end
+    AutoSoruConn = task.spawn(function()
+        while Config.AutoSoru do
+            pcall(function()
+                local target = GetClosestForAutoSoru()
+                if target then
+                    local pos = (target.CFrame * CFrame.new(0, 0, 3)).Position
+                    SoruToPosition(pos)
+                end
+            end)
+            task.wait(Config.AutoSoruInterval or 1)
+        end
+        AutoSoruConn = nil
+    end)
+end
+
+local function StopAutoSoru()
+    Config.AutoSoru = false
+    AutoSoruConn = nil
+end
+
+
+-- ==================== SKULL GUITAR M1 DASH ====================
+local SkullDash = {
+    lastDash = 0,
+    dashing = false,
+    animHooked = {},
+    TAP_ARGS = {
+        "TAP",
+        Vector3.new(-1221.487548828125, 69.36107635498047, -566.5001220703125),
+    },
+    M1_MARKERS = { "attack", "swing", "slash", "m1", "combo", "punch", "toolslash", "sword", "hit", "shoot", "tap" },
+}
+
+local function Skull_isLikelyM1(track)
+    if not track then return false end
+    local name = string.lower(tostring(track.Name or ""))
+    local anim = track.Animation
+    local id = anim and string.lower(tostring(anim.AnimationId or "")) or ""
+    for _, key in ipairs(SkullDash.M1_MARKERS) do
+        if name:find(key, 1, true) or id:find(key, 1, true) then return true end
+    end
+    local okLen, len = pcall(function() return track.Length end)
+    if okLen and len and len > 0 and len <= 1.25 then
+        if name ~= "" and not name:find("idle") and not name:find("run")
+            and not name:find("walk") and not name:find("jump")
+            and not name:find("fall") and not name:find("swim") then
+            return true
+        end
+    end
+    return false
+end
+
+local function Skull_get()
+    local char = lp.Character
+    if not char then return end
+    local tool = char:FindFirstChildOfClass("Tool")
+    if not tool or tool.Name ~= "Skull Guitar" then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+    return char, tool, hrp, hum
+end
+
+local function Skull_doDash()
+    if not Config.SkullDash then return end
+    if SkullDash.dashing then return end
+    if os.clock() - SkullDash.lastDash < (Config.SkullDashCD or 0.35) then return end
+    local char, tool, hrp, hum = Skull_get()
+    if not char then return end
+    local remote = tool:FindFirstChild("RemoteEvent")
+    if not remote then return end
+    if Config.SkullDashOnlyAir and hum.FloorMaterial ~= Enum.Material.Air then return end
+
+    SkullDash.dashing = true
+    SkullDash.lastDash = os.clock()
+    hum.PlatformStand = true
+    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
+    pcall(function() remote:FireServer(unpack(SkullDash.TAP_ARGS)) end)
+    char:SetAttribute("DashLength", Config.SkullDashLen or 190)
+    char:SetAttribute("DashLengthAir", Config.SkullDashLen or 190)
+    hrp.AssemblyLinearVelocity = hrp.CFrame.LookVector * (Config.SkullDashBoost or 350)
+
+    task.delay(0.2, function()
+        if char and char.Parent then
+            char:SetAttribute("DashLength", 1)
+            char:SetAttribute("DashLengthAir", 1)
+        end
+    end)
+    task.delay(0.25, function()
+        if hum and hum.Parent then
+            hum.PlatformStand = false
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+        SkullDash.dashing = false
+    end)
+end
+
+local function Skull_hookTool(tool)
+    if not tool or tool.Name ~= "Skull Guitar" then return end
+    if tool:GetAttribute("VD_DashHooked") then return end
+    tool:SetAttribute("VD_DashHooked", true)
+    tool.Activated:Connect(function()
+        task.spawn(Skull_doDash)
+    end)
+end
+
+local function Skull_hookHum(hum)
+    if not hum or SkullDash.animHooked[hum] then return end
+    SkullDash.animHooked[hum] = true
+    hum.AnimationPlayed:Connect(function(track)
+        if not Config.SkullDash then return end
+        if not Skull_get() then return end
+        if Skull_isLikelyM1(track) then
+            task.spawn(Skull_doDash)
+        end
+    end)
+end
+
+local function Skull_hookChar(char)
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    if hum then Skull_hookHum(hum) end
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") then Skull_hookTool(child) end
+    end
+    char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then Skull_hookTool(child)
+        elseif child:IsA("Humanoid") then Skull_hookHum(child) end
+    end)
+end
+
+if lp.Character then Skull_hookChar(lp.Character) end
+lp.CharacterAdded:Connect(function(char)
+    task.wait(0.3)
+    Skull_hookChar(char)
+end)
+
+RunService.Stepped:Connect(function()
+    if not Config.SkullDash then return end
+    local char, tool, hrp, hum = Skull_get()
+    if hum then
+        if hum.FloorMaterial == Enum.Material.Air then
+            hum.WalkSpeed = Config.SkullDashAir or 400
+        elseif not SkullDash.dashing then
+            hum.WalkSpeed = 16
+        end
+    end
+end)
+
+-- ==================== SILENT AIM MODULE ====================
+local mouse = lp:GetMouse()
+local SilentAimModule = (function()
+    local module = {}
+    local SA_Players, SA_NPCs = false, false
+    local AimMode, Priority, FOVRadius, FOVMode = "360", "Nearest", 150, "V1"
+    local ShowFOV, MaxRange = false, 2000
+    local SoruOn, SoruRange, SoruAimMode, SoruFOVType = false, 300, "360", "V1"
+    local SoruFOVRadius, SoruShowFOV = 150, false
+    local SoruPred, SoruTarget = nil, nil
+    local TracerOn = false
+    local PlayersPos, NPCPos = nil, nil
+    local currentTool, currentCat = nil, "Melee"
+    local lastKnownCat = "Melee"
+    local currentSkill, lastSkillTime = nil, 0
+    local SKILL_KEYS = {"Z","X","C","V","F","TAP"}
+    local BL = {
+        Melee={Z=false,X=false,C=false,V=false,F=false},
+        Sword={Z=false,X=false,C=false,V=false,F=false},
+        Fruit={Z=false,X=false,C=false,V=false,F=false,TAP=false},
+        Gun={Z=false,X=false,C=false,V=false,F=false},
+    }
+    local SelectedPlayer = nil
+    local renderConn
+
+    local sg = Instance.new("ScreenGui")
+    sg.Name="doxi9.00_FOV"; sg.ResetOnSpawn=false; sg.IgnoreGuiInset=true; sg.DisplayOrder=999
+    pcall(function() if typeof(gethui)=="function" then sg.Parent=gethui() else sg.Parent=CoreGui end end)
+    if not sg.Parent then sg.Parent=lp:WaitForChild("PlayerGui") end
+    local FOVFrame=Instance.new("Frame", sg)
+    FOVFrame.AnchorPoint=Vector2.new(0.5,0.5); FOVFrame.BackgroundTransparency=1; FOVFrame.Visible=false
+    local st=Instance.new("UIStroke", FOVFrame); st.Color=Color3.fromRGB(160,70,255); st.Thickness=2
+    Instance.new("UICorner", FOVFrame).CornerRadius=UDim.new(1,0)
+    local SoruFOV=Instance.new("Frame", sg)
+    SoruFOV.AnchorPoint=Vector2.new(0.5,0.5); SoruFOV.BackgroundTransparency=1; SoruFOV.Visible=false
+    local st2=Instance.new("UIStroke", SoruFOV); st2.Color=Color3.fromRGB(0,255,100); st2.Thickness=2
+    Instance.new("UICorner", SoruFOV).CornerRadius=UDim.new(1,0)
+
+    local function getCat(tool)
+        if not tool then return "Melee" end
+        local ok, cat = pcall(function()
+            local n = string.lower(tostring(tool.Name or ""))
+            local tip = tostring(tool.ToolTip or "")
+            local tipL = string.lower(tip)
+
+            if tip == "Gun" or tipL == "gun"
+                or n:find("gun", 1, true) or n:find("rifle", 1, true) or n:find("bow", 1, true)
+                or n:find("kabucha", 1, true) or n:find("acidum", 1, true) or n:find("slingshot", 1, true) then
+                return "Gun"
+            end
+
+            if tip == "Melee" or tipL == "melee" then return "Melee" end
+            for _, m in ipairs({
+                "godhuman", "superhuman", "combat", "dragon claw", "dragon talon",
+                "sharkman", "death step", "electric claw", "sanguine art", "dark step",
+                "water kung", "electro"
+            }) do
+                if n:find(m, 1, true) then return "Melee" end
+            end
+
+            if tip == "Blox Fruit" or tipL:find("fruit", 1, true) or n:find("fruit", 1, true) then
+                return "Fruit"
+            end
+            if n:find("-", 1, true) and tip ~= "Sword" and tipL ~= "sword" then
+                return "Fruit"
+            end
+
+            if tip == "Sword" or tipL == "sword" then return "Sword" end
+            return "Sword"
+        end)
+        if ok and cat then return cat end
+        return "Melee"
+    end
+
+    local function isBL(key)
+        if not key then return false end
+        local cat = currentCat or "Melee"
+        if isV4Active then
+            cat = lastKnownCat or currentCat or "Melee"
+        elseif currentTool then
+            local n = string.lower(tostring(currentTool.Name or ""))
+            if n:find("awaken", 1, true) or n:find("race", 1, true) or n:find("transform", 1, true) then
+                cat = lastKnownCat or currentCat or "Melee"
+            end
+        end
+        local t = BL[cat]
+        return t ~= nil and t[key] == true
+    end
+
+    local function shouldSkipAim(skillKey)
+        local key = skillKey or currentSkill
+        if not key then return false end
+        if not isBL(key) then return false end
+        local window = isV4Active and 2.0 or 1.3
+        if (os.clock() - lastSkillTime) > window then return false end
+        return true
+    end
+
+    local function predicted(hrp)
+        if not hrp then return nil end
+        local vel=hrp.AssemblyLinearVelocity or Vector3.zero
+        if vel.Magnitude<5 then return hrp.Position end
+        local ping=math.clamp(lp:GetNetworkPing(),0,0.35)
+        return hrp.Position + vel * (0.12 + ping)
+    end
+
+    local function isEnemy(p)
+        return isValidTarget(p)
+    end
+
+    local function fovCenter(mode)
+        if mode=="V2" then return UIS:GetMouseLocation() end
+        return Camera.ViewportSize/2
+    end
+    local function validFOV(hrp, my, mode, rad, ftype)
+        if not hrp or not my then return false end
+        if mode=="180" then
+            local d=hrp.Position-my.Position
+            if d.Magnitude<0.01 then return false end
+            return my.CFrame.LookVector:Dot(d.Unit)>=0
+        elseif mode=="FOV" then
+            local sp, on = Camera:WorldToViewportPoint(hrp.Position)
+            if not on then return false end
+            return (Vector2.new(sp.X,sp.Y)-fovCenter(ftype)).Magnitude <= rad
+        end
+        return true
+    end
+    local function closestPlayer(my)
+        if Priority=="Lock Player" and SelectedPlayer and SelectedPlayer.Character then
+            local h=SelectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+            local r=SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if h and r and h.Health>0 and isEnemy(SelectedPlayer) and validFOV(r,my,AimMode,FOVRadius,FOVMode) then
+                if (r.Position-my.Position).Magnitude<=MaxRange then return SelectedPlayer end
+            end
+            return nil
+        end
+        local best, bd = nil, math.huge
+        for _,p in ipairs(Players:GetPlayers()) do
+            if isEnemy(p) and p.Character then
+                local h=p.Character:FindFirstChildOfClass("Humanoid")
+                local r=p.Character:FindFirstChild("HumanoidRootPart")
+                if h and r and h.Health>0 and validFOV(r,my,AimMode,FOVRadius,FOVMode) then
+                    local d=(r.Position-my.Position).Magnitude
+                    if d<=MaxRange and d<bd then bd=d; best=p end
+                end
+            end
+        end
+        return best
+    end
+    local function closestNPC(my)
+        local en=Workspace:FindFirstChild("Enemies"); if not en then return nil end
+        local best, bd = nil, math.huge
+        for _,n in ipairs(en:GetChildren()) do
+            if n:IsA("Model") then
+                local h=n:FindFirstChildOfClass("Humanoid")
+                local r=n:FindFirstChild("HumanoidRootPart")
+                if h and r and h.Health>0 and validFOV(r,my,AimMode,FOVRadius,FOVMode) then
+                    local d=(r.Position-my.Position).Magnitude
+                    if d<=MaxRange and d<bd then bd=d; best=n end
+                end
+            end
+        end
+        return best
+    end
+    local function closestSoru(my)
+        local best, bd = nil, math.huge
+        for _,p in ipairs(Players:GetPlayers()) do
+            if isEnemy(p) and p.Character then
+                local h=p.Character:FindFirstChildOfClass("Humanoid")
+                local r=p.Character:FindFirstChild("HumanoidRootPart")
+                if h and r and h.Health>0 and validFOV(r,my,SoruAimMode,SoruFOVRadius,SoruFOVType) then
+                    local d=(r.Position-my.Position).Magnitude
+                    if d<=SoruRange and d<bd then bd=d; best=r end
+                end
+            end
+        end
+        return best
+    end
+
+    task.spawn(function()
+        while true do
+            task.wait(0.12)
+            if SoruOn then
+                local my=lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+                local t=my and closestSoru(my)
+                if t then SoruPred=predicted(t) or t.Position; SoruTarget=t
+                else SoruPred=nil; SoruTarget=nil end
+            else SoruPred=nil; SoruTarget=nil end
+        end
+    end)
+
+    local function startRender()
+        if renderConn then return end
+        renderConn=RunService.RenderStepped:Connect(function()
+            if ShowFOV then
+                local c=fovCenter(FOVMode)
+                FOVFrame.Position=UDim2.new(0,c.X,0,c.Y)
+                FOVFrame.Size=UDim2.new(0,FOVRadius*2,0,FOVRadius*2)
+                FOVFrame.Visible=true
+            else FOVFrame.Visible=false end
+            if SoruShowFOV then
+                local c=fovCenter(SoruFOVType)
+                SoruFOV.Position=UDim2.new(0,c.X,0,c.Y)
+                SoruFOV.Size=UDim2.new(0,SoruFOVRadius*2,0,SoruFOVRadius*2)
+                SoruFOV.Visible=true
+            else SoruFOV.Visible=false end
+            pcall(function()
+                local my=lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+                if not my then return end
+                if SA_Players then
+                    local p=closestPlayer(my)
+                    PlayersPos=p and predicted(p.Character:FindFirstChild("HumanoidRootPart")) or nil
+                else PlayersPos=nil end
+                if SA_NPCs then
+                    local n=closestNPC(my)
+                    NPCPos=n and predicted(n:FindFirstChild("HumanoidRootPart")) or nil
+                else NPCPos=nil end
+            end)
+        end)
+    end
+    local function stopRender()
+        if renderConn then renderConn:Disconnect(); renderConn=nil end
+        FOVFrame.Visible=false; SoruFOV.Visible=false
+        PlayersPos=nil; NPCPos=nil
+    end
+
+    UIS.InputBegan:Connect(function(input, gp)
+        local map={[Enum.KeyCode.Z]="Z",[Enum.KeyCode.X]="X",[Enum.KeyCode.C]="C",[Enum.KeyCode.V]="V",[Enum.KeyCode.F]="F"}
+        if map[input.KeyCode] then
+            currentSkill = map[input.KeyCode]
+            lastSkillTime = os.clock()
+            task.delay(1.5, function()
+                if os.clock() - lastSkillTime >= 1.4 then
+                    currentSkill = nil
+                end
+            end)
+        end
+    end)
+
+    pcall(function()
+        local mt=getrawmetatable(game)
+        if not mt then return end
+        local old=mt.__namecall
+        local oldIdx=mt.__index
+        pcall(function() if setreadonly then setreadonly(mt,false) end end)
+        mt.__namecall = (newcclosure or function(f) return f end)(function(self, ...)
+            local method=getnamecallmethod()
+            local args={...}
+            local skillKey=nil
+            for _,a in ipairs(args) do
+                if type(a)=="string" and table.find(SKILL_KEYS,a) then
+                    skillKey = a
+                    break
+                end
+            end
+            if skillKey then
+                currentSkill = skillKey
+                lastSkillTime = os.clock()
+            end
+
+            local skip = shouldSkipAim(skillKey)
+
+            if SoruOn and SoruPred and skillKey == "C" and not skip then
+                for i,a in ipairs(args) do
+                    if typeof(a) == "Vector3" then args[i] = SoruPred end
+                end
+            end
+
+            local aimPos = (SA_Players and PlayersPos) or (SA_NPCs and NPCPos) or nil
+            if not skip and aimPos and method == "FireServer" then
+                if typeof(args[1]) == "Vector3" then
+                    args[1] = aimPos
+                elseif skillKey then
+                    for i,a in ipairs(args) do
+                        if typeof(a) == "Vector3" then args[i] = aimPos end
+                    end
+                end
+            end
+            return old(self, unpack(args))
+        end)
+        mt.__index = (newcclosure or function(f) return f end)(function(t,k)
+            if SoruOn and t == mouse and SoruPred and not shouldSkipAim("C") then
+                if k == "Hit" then return CFrame.new(SoruPred) end
+                if k == "Target" then return SoruTarget end
+            end
+            local aimPos = (SA_Players and PlayersPos) or (SA_NPCs and NPCPos)
+            if t == mouse and aimPos and k == "Hit" then
+                if not shouldSkipAim(currentSkill) then
+                    return CFrame.new(aimPos)
+                end
+            end
+            return oldIdx(t,k)
+        end)
+        pcall(function() if setreadonly then setreadonly(mt,true) end end)
+    end)
+
+    local function applyTool(tool)
+        if not tool then
+            currentTool = nil
+            if not isV4Active then
+                currentCat = lastKnownCat or "Melee"
+            end
+            return
+        end
+        currentTool = tool
+        local n = string.lower(tostring(tool.Name or ""))
+        if n:find("awakening", 1, true)
+            or n:find("awaken", 1, true)
+            or n:find("race", 1, true)
+            or n:find("transform", 1, true)
+            or n:find("v4", 1, true) then
+            return
+        end
+        local cat = getCat(tool)
+        currentCat = cat or "Melee"
+        lastKnownCat = currentCat
+    end
+
+    local function hookChar(char)
+        if not char then return end
+        pcall(function()
+            currentTool = nil
+            if not isV4Active then
+                currentCat = lastKnownCat or "Melee"
+            end
+            for _, c in ipairs(char:GetChildren()) do
+                if c:IsA("Tool") then applyTool(c) end
+            end
+            char.ChildAdded:Connect(function(c)
+                if c:IsA("Tool") then
+                    pcall(applyTool, c)
+                end
+            end)
+            char.ChildRemoved:Connect(function(c)
+                if c == currentTool then
+                    currentTool = nil
+                    if not isV4Active then
+                        currentCat = lastKnownCat or "Melee"
+                    end
+                    local t = char:FindFirstChildOfClass("Tool")
+                    if t then pcall(applyTool, t) end
+                end
+            end)
+        end)
+    end
+
+    lp.CharacterAdded:Connect(hookChar)
+    if lp.Character then hookChar(lp.Character) end
+
+    function module:SetPlayerSilentAim(s) SA_Players=s; if s then startRender() elseif not SA_NPCs then stopRender() end end
+    function module:SetNPCSilentAim(s) SA_NPCs=s; if s then startRender() elseif not SA_Players then stopRender() end end
+    function module:SetBlacklistKey(cat,key,state)
+        if not BL[cat] then return end
+        BL[cat][key] = state and true or false
+    end
+    function module:SetAimMode(m) AimMode=m end
+    function module:SetTargetPriority(p) Priority=p end
+    function module:SetShowFOVCircle(s) ShowFOV=s; if s then startRender() else FOVFrame.Visible=false end end
+    function module:SetFOVRadius(n) FOVRadius=n end
+    function module:SetFOVMode(m) FOVMode=m end
+    function module:SetDistanceLimit(n) if type(n)=="number" then MaxRange=n end end
+    function module:SetSelectedPlayer(name)
+        SelectedPlayer=(name and name~="" and name~="Nearest") and Players:FindFirstChild(name) or nil
+    end
+    function module:SetSoruAutoAim(s) SoruOn=s; if not s then SoruPred=nil end end
+    function module:SetSoruRange(r) SoruRange=r end
+    function module:SetSoruAimMode(m) SoruAimMode=m end
+    function module:SetSoruFOVType(m) SoruFOVType=m end
+    function module:SetSoruFOVRadius(r) SoruFOVRadius=r end
+    function module:SetSoruPriority(p) end
+    function module:SetSoruShowFOVCircle(s) SoruShowFOV=s; if s then startRender() else SoruFOV.Visible=false end end
+    function module:SetTracerEnabled(s) TracerOn=s end
+
+    function module:GetAimPos()
+        return PlayersPos or NPCPos
+    end
+    function module:GetAimRoot()
+        local pos = PlayersPos or NPCPos
+        if not pos then return nil end
+        local best, bd = nil, 12
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= lp and p.Character and isEnemy(p) then
+                local r = p.Character:FindFirstChild("HumanoidRootPart")
+                local h = p.Character:FindFirstChildOfClass("Humanoid")
+                if r and h and h.Health > 0 and (r.Position - pos).Magnitude < bd then
+                    best = r
+                end
+            end
+        end
+        if not best then
+            for _, folder in pairs({Workspace:FindFirstChild("Enemies"), Workspace:FindFirstChild("Characters")}) do
+                if folder then
+                    for _, m in pairs(folder:GetChildren()) do
+                        local r = m:FindFirstChild("HumanoidRootPart")
+                        local h = m:FindFirstChildOfClass("Humanoid")
+                        if r and h and h.Health > 0 and (r.Position - pos).Magnitude < bd then
+                            best = r
+                        end
+                    end
+                end
+            end
+        end
+        return best
+    end
+return module
+end)()
+
+-- ==================== V4 STATE UPDATER ====================
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        pcall(function()
+            local char = lp.Character
+            if not char then
+                isV4Active = false
+                return
+            end
+            local tr = char:FindFirstChild("RaceTransformed")
+            local transformed = (tr and tr.Value == true)
+
+            local hasAwakenTool = false
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then
+                local n = string.lower(tool.Name or "")
+                if n:find("awakening", 1, true) or n:find("awaken", 1, true) or n:find("race", 1, true) then
+                    hasAwakenTool = true
+                end
+            end
+
+            isV4Active = transformed or hasAwakenTool
+        end)
+    end
+end)
+
+SilentAimModule:SetPlayerSilentAim(Config.SilentPlayer==true)
+SilentAimModule:SetNPCSilentAim(Config.SilentNPC==true)
+SilentAimModule:SetAimMode(Config.AimMode or "360")
+SilentAimModule:SetTargetPriority(Config.AimPriority or "Nearest")
+SilentAimModule:SetShowFOVCircle(Config.ShowFOV==true)
+SilentAimModule:SetFOVMode(Config.FOVMode or "V1")
+SilentAimModule:SetFOVRadius(Config.FOVRadius or 150)
+SilentAimModule:SetDistanceLimit(Config.AimMaxRange or 2000)
+SilentAimModule:SetSoruAutoAim(Config.SoruAutoAim==true)
+SilentAimModule:SetSoruRange(Config.SoruRange or 300)
+SilentAimModule:SetSoruFOVRadius(Config.SoruFOVRadius or 150)
+SilentAimModule:SetSoruAimMode(Config.SoruAimMode or "360")
+SilentAimModule:SetSoruFOVType(Config.SoruFOVType or "V1")
+SilentAimModule:SetSoruShowFOVCircle(Config.SoruShowFOV==true)
+for _,cat in ipairs({"Melee","Sword","Fruit","Gun"}) do
+    for _,key in ipairs({"Z","X","C","V","F","TAP"}) do
+        local ck="BL_"..cat.."_"..key
+        if Config[ck]==true then SilentAimModule:SetBlacklistKey(cat,key,true) end
+    end
+end
+
+-- ==================== CAM LOCK ====================
+local CamLock = {
+    enabled = false,
+    target = nil,
+    gui = nil,
+    btn = nil,
+    prevPriority = "Nearest",
+    prevAimMode = "360",
+    prevSilent = false,
+}
+
+local function CL_focusPos(char)
+    if not char then return nil end
+    local part = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    if not part then return nil end
+    local vel = part.AssemblyLinearVelocity or Vector3.zero
+    return part.Position + vel * (Config.PredictionStrength or 0.12)
+end
+
+local function CL_nearest()
+    local myHRP = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+    if not myHRP then return nil end
+    local best, bd = nil, math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        if isValidTarget(p) and p.Character then
+            local h = p.Character:FindFirstChildOfClass("Humanoid")
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            if h and r and h.Health > 0 then
+                local d = (r.Position - myHRP.Position).Magnitude
+                if d < bd then bd = d; best = p end
+            end
+        end
+    end
+    return best
+end
+
+local function CL_buttonState()
+    if not CamLock.btn then return end
+    if CamLock.enabled then
+        CamLock.btn.Text = "LOCK"
+        CamLock.btn.BackgroundColor3 = Color3.fromRGB(215, 55, 55)
+    else
+        CamLock.btn.Text = "CAM"
+        CamLock.btn.BackgroundColor3 = Color3.fromRGB(120, 60, 220)
+    end
+end
+
+local function CL_lock(p)
+    if not p or not p.Character then return false end
+    if not CamLock.enabled then
+        CamLock.prevPriority = Config.AimPriority or "Nearest"
+        CamLock.prevAimMode = Config.AimMode or "360"
+        CamLock.prevSilent = Config.SilentPlayer == true
+    end
+    CamLock.target = p
+    CamLock.enabled = true
+    Config.AimPriority = "Lock Player"
+    Config.AimMode = "360"
+    Config.SelectedTrackPlayer = p.Name
+    if SilentAimModule then
+        SilentAimModule:SetTargetPriority("Lock Player")
+        SilentAimModule:SetAimMode("360")
+        SilentAimModule:SetSelectedPlayer(p.Name)
+        SilentAimModule:SetPlayerSilentAim(true)
+    end
+    Camera.CameraType = Enum.CameraType.Scriptable
+    CL_buttonState()
+    Notify("Cam Lock", "Bloqueado: " .. p.Name, 2)
+    return true
+end
+
+local function CL_unlock(silent)
+    local was = CamLock.enabled
+    CamLock.enabled = false
+    CamLock.target = nil
+    Config.AimPriority = CamLock.prevPriority or "Nearest"
+    Config.AimMode = CamLock.prevAimMode or "360"
+    if SilentAimModule then
+        SilentAimModule:SetTargetPriority(Config.AimPriority)
+        SilentAimModule:SetAimMode(Config.AimMode)
+        SilentAimModule:SetSelectedPlayer(Config.SelectedTrackPlayer)
+        SilentAimModule:SetPlayerSilentAim(Config.SilentPlayer == true)
+    end
+    Camera.CameraType = Enum.CameraType.Custom
+    local char = lp.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.AutoRotate = true
+        Workspace.CurrentCamera.CameraSubject = hum
+    end
+    CL_buttonState()
+    if was and not silent then Notify("Cam Lock", "Desbloqueado", 2) end
+end
+
+local function CL_toggle()
+    if CamLock.enabled then
+        CL_unlock()
+        return
+    end
+    local p = CL_nearest()
+    if not p then
+        Notify("Cam Lock", "No hay enemigos válidos", 2)
+        return
+    end
+    CL_lock(p)
+end
+
+local function CL_destroyButton()
+    if CamLock.gui then pcall(function() CamLock.gui:Destroy() end) end
+    CamLock.gui = nil
+    CamLock.btn = nil
+end
+
+local function CL_createButton()
+    if CamLock.btn then return end
+    local parent = lp:FindFirstChild("PlayerGui") or CoreGui
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "doxi9_CamLock"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 999
+    gui.Parent = parent
+    CamLock.gui = gui
+
+    local btn = Instance.new("TextButton")
+    btn.Name = "CamLockBtn"
+    btn.Size = UDim2.new(0, 66, 0, 66)
+    btn.Position = UDim2.new(0, Config.CamLockPosX or 20, 0, Config.CamLockPosY or 300)
+    btn.BackgroundColor3 = Color3.fromRGB(120, 60, 220)
+    btn.Text = "CAM"
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.TextSize = 17
+    btn.Font = Enum.Font.GothamBold
+    btn.AutoButtonColor = true
+    btn.BorderSizePixel = 0
+    btn.Parent = gui
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+    local stroke = Instance.new("UIStroke", btn)
+    stroke.Color = Color3.fromRGB(255, 255, 255)
+    stroke.Thickness = 2
+    stroke.Transparency = 0.35
+    CamLock.btn = btn
+
+    local dragging, moved, dragStart, startPos = false, false, nil, nil
+
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPos = btn.Position
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 6 then moved = true end
+            btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+                                     startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UIS.InputEnded:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+            if not moved then CL_toggle() end
+            Config.CamLockPosX = math.floor(btn.Position.X.Offset)
+            Config.CamLockPosY = math.floor(btn.Position.Y.Offset)
+            save()
+        end
+    end)
+
+    CL_buttonState()
+end
+
+if Config.CamLockBtn ~= false then task.defer(CL_createButton) end
+
+RunService.RenderStepped:Connect(function(dt)
+    if not CamLock.enabled then return end
+    pcall(function()
+        local p = CamLock.target
+        local myChar = lp.Character
+        local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+
+        if not myHRP or not myHum or myHum.Health <= 0 then CL_unlock(); return end
+
+        local tHum = p and p.Parent and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        local focus = p and p.Parent and p.Character and CL_focusPos(p.Character)
+
+        if not tHum or tHum.Health <= 0 or not focus then
+            if Config.CamLockAutoRelock then
+                local n = CL_nearest()
+                if n then CL_lock(n) else CL_unlock() end
+            else
+                CL_unlock()
+            end
+            return
+        end
+
+        local headPos = myHRP.Position + Vector3.new(0, 2, 0)
+        local dir = focus - headPos
+        if dir.Magnitude < 0.1 then return end
+
+        local camPos = headPos - dir.Unit * (Config.CamLockDist or 12) + Vector3.new(0, Config.CamLockHeight or 3, 0)
+        local goal = CFrame.lookAt(camPos, focus)
+        Camera.CameraType = Enum.CameraType.Scriptable
+        local alpha = math.clamp((Config.CamLockSmooth or 0.25) * (dt * 60), 0.05, 1)
+        Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
+
+        if Config.CamLockRotate then
+            local flat = Vector3.new(focus.X, myHRP.Position.Y, focus.Z)
+            if (flat - myHRP.Position).Magnitude > 0.1 then
+                myHum.AutoRotate = false
+                myHRP.CFrame = CFrame.lookAt(myHRP.Position, flat)
+            end
+        else
+            myHum.AutoRotate = true
+        end
+    end)
+end)
+
+lp.CharacterAdded:Connect(function()
+    task.wait(0.8)
+    if CamLock.enabled then CL_unlock(true) end
+end)
+
+-- M1 Extender
+local M1ExtenderMod = (function()
+    local M, active, maxR = {}, false, 50
+    UIS.InputBegan:Connect(function(input, proc)
+        if proc or not active then return end
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+            local my=lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+            if not my then return end
+            local target, best = nil, maxR
+            for _,folder in pairs({Workspace:FindFirstChild("Enemies"), Workspace:FindFirstChild("Characters")}) do
+                if folder then
+                    for _,v in pairs(folder:GetChildren()) do
+                        local r=v:FindFirstChild("HumanoidRootPart")
+                        local h=v:FindFirstChildOfClass("Humanoid")
+                        if v~=lp.Character and r and h and h.Health>0 then
+                            local d=(r.Position-my.Position).Magnitude
+                            if d<best then best=d; target=v end
+                        end
+                    end
+                end
+            end
+            if target and lp.Character and lp.Character:FindFirstChildOfClass("Tool") then
+                local head=target:FindFirstChild("Head") or target:FindFirstChild("HumanoidRootPart")
+                if head then
+                    pcall(function()
+                        if registerAttack then registerAttack:FireServer() end
+                        if registerHit then
+                            local hit={}
+                            for _,p in pairs(target:GetChildren()) do
+                                if p:IsA("BasePart") then table.insert(hit,{target,p}) end
+                            end
+                            registerHit:FireServer(head, hit)
+                        end
+                    end)
+                end
+            end
+        end
+    end)
+    function M:Toggle(v) active=v end
+    function M:SetRange(v) maxR=v end
+    return M
+end)()
+M1ExtenderMod:Toggle(Config.M1Extender==true)
+M1ExtenderMod:SetRange(Config.M1Range or 50)
+
+local GunClickSLMod = (function()
+    local enabled, aimPos, hooked = false, nil, false
+    local function closest()
+        local root=lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return nil end
+        local best, bd = nil, math.huge
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p~=lp and p.Character then
+                local r=p.Character:FindFirstChild("HumanoidRootPart")
+                local h=p.Character:FindFirstChildOfClass("Humanoid")
+                if r and h and h.Health>0 then
+                    local d=(r.Position-root.Position).Magnitude
+                    if d<bd then bd=d; best=r end
+                end
+            end
+        end
+        return best
+    end
+    local function hook()
+        if hooked then return end
+        hooked=true
+        local mt=getrawmetatable(game)
+        local old=mt.__namecall
+        setreadonly(mt,false)
+        mt.__namecall=newcclosure(function(self,...)
+            local args={...}
+            if enabled and aimPos and getnamecallmethod()=="FireServer" then
+                if tostring(self.Name or self):find("ShootGun") then
+                    if typeof(args[1])=="Vector3" then args[1]=aimPos.Position end
+                    if typeof(args[2])=="table" then args[2]={aimPos} end
+                    return old(self, unpack(args))
+                end
+            end
+            return old(self, ...)
+        end)
+        setreadonly(mt,true)
+    end
+    local M={}
+    function M:SetEnabled(s)
+        if s==enabled then return end
+        enabled=s
+        if s then
+            hook()
+            task.spawn(function() while enabled do aimPos=closest(); task.wait(0.05) end end)
+        else aimPos=nil end
+    end
+    return M
+end)()
+if Config.GunClickSL then GunClickSLMod:SetEnabled(true) end
+
+
+
+-- ==================== CLICK SOUND ====================
+local CLICK_SOUNDS = {
+    ["None"] = { id = "", speed = 1, vol = 0 },
+    ["Click 1"] = { id = "rbxassetid://156286438", speed = 1.05, vol = 3.5 },
+    ["Click 2"] = { id = "rbxassetid://4724430129", speed = 1.25, vol = 8 },
+}
+local function playClickSound()
+    pcall(function()
+        local name = Config.ClickSound or "None"
+        local info = CLICK_SOUNDS[name]
+        if not info or not info.id or info.id == "" then return end
+        local parent = lp:FindFirstChild("PlayerGui") or Workspace.CurrentCamera or Workspace
+        local s = Instance.new("Sound")
+        s.Name = "doxi9Click"
+        s.SoundId = info.id
+        s.Volume = info.vol or 3.5
+        s.PlaybackSpeed = info.speed or 1
+        s.Looped = false
+        s.RollOffMaxDistance = 100000
+        s.RollOffMinDistance = 100000
+        s.Parent = parent
+        task.spawn(function()
+            local t0 = tick()
+            while not s.IsLoaded and tick() - t0 < 1.2 do task.wait() end
+            if not s.Parent then return end
+            s.TimePosition = 0
+            s:Play()
+            task.wait(0.12)
+            pcall(function() s:Stop(); s:Destroy() end)
+        end)
+        task.delay(1.5, function()
+            pcall(function() if s and s.Parent then s:Destroy() end end)
+        end)
+    end)
+end
+UIS.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        if Config.ClickSound and Config.ClickSound ~= "None" then
+            playClickSound()
+        end
+    end
+end)
+
+
+-- ==================== DUNGEON COMBAT ====================
+local function getDungeonFruitToolAndRemote()
+    local sources = {}
+    if lp.Character then table.insert(sources, lp.Character) end
+    local backpack = lp:FindFirstChild("Backpack")
+    if backpack then table.insert(sources, backpack) end
+    local preferred, fallback = nil, nil
+    local prefer = (Config.DungeonPreferFruit or "Kitsune"):lower()
+    for _, container in ipairs(sources) do
+        for _, tool in ipairs(container:GetChildren()) do
+            if tool:IsA("Tool") then
+                local name = tool.Name:lower()
+                local remote = tool:FindFirstChild("LeftClickRemote")
+                    or tool:FindFirstChild("Remote")
+                    or tool:FindFirstChildOfClass("RemoteEvent")
+                if remote then
+                    if name:find(prefer, 1, true) then
+                        preferred = { tool = tool, remote = remote }
+                    elseif not fallback then
+                        if name:find("kitsune") or name:find("dragon") or name:find("dough")
+                            or name:find("control") or name:find("pain") or name:find("venom")
+                            or name:find("leopard") or name:find("spirit") or name:find("shadow")
+                            or name:find("magma") or name:find("flame") or name:find("ice")
+                            or name:find("quake") or name:find("buddha") or name:find("phoenix")
+                            or name:find("gravity") or name:find("magnet") or name:find("rumble")
+                            or name:find("portal") or name:find("love") or name:find("fruit")
+                            or name:find("gas") or name:find("mammoth") or name:find("t-rex") then
+                            fallback = { tool = tool, remote = remote }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if preferred then return preferred.tool, preferred.remote end
+    if fallback then return fallback.tool, fallback.remote end
+    return nil, nil
+end
+
+local function getDungeonClosestTarget(range, doPlayers, doMobs)
+    local char = lp.Character
+    local myHRP = char and char:FindFirstChild("HumanoidRootPart")
+    if not myHRP then return nil end
+    local closest, dist = nil, range
+    local myPos = myHRP.Position
+    if doPlayers then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= lp and plr.Character then
+                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 and hrp then
+                    local d = (hrp.Position - myPos).Magnitude
+                    if d < dist then dist = d; closest = hrp end
+                end
+            end
+        end
+    end
+    if doMobs then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                local hrp = mob:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 and hrp then
+                    local d = (hrp.Position - myPos).Magnitude
+                    if d < dist then dist = d; closest = hrp end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+task.spawn(function()
+    while true do
+        task.wait(Config.DungeonFruitInterval or 0.025)
+        if not Config.DungeonFruitFA then continue end
+        pcall(function()
+            local tool, remote = getDungeonFruitToolAndRemote()
+            if not tool or not remote then return end
+            local target = getDungeonClosestTarget(Config.DungeonFruitRange or 70, Config.DungeonFruitPlayers, Config.DungeonFruitMobs)
+            if not target then return end
+            local char = lp.Character
+            local myHRP = char and char:FindFirstChild("HumanoidRootPart")
+            if not myHRP then return end
+            local direction = (target.Position - myHRP.Position)
+            if direction.Magnitude < 0.01 then return end
+            remote:FireServer(direction.Unit, 1, true)
+        end)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(Config.DungeonFAInterval or 0.3)
+        if not Config.DungeonFA then continue end
+        pcall(function()
+            local char = lp.Character
+            if not char then return end
+            local myHRP = char:FindFirstChild("HumanoidRootPart")
+            if not myHRP then return end
+            local RA = registerAttack
+            local RH = registerHit
+            if not RA or not RH then return end
+            local myPos = myHRP.Position
+            local range = Config.DungeonFARange or 1000
+            local all = {}
+            if Config.DungeonFAPlayers then
+                for _, p in pairs(Players:GetPlayers()) do
+                    if p ~= lp and p.Character then
+                        local pH = p.Character:FindFirstChildOfClass("Humanoid")
+                        local pR = p.Character:FindFirstChild("HumanoidRootPart")
+                        local pHd = p.Character:FindFirstChild("Head")
+                        if pH and pR and pHd and pH.Health > 0 and (pR.Position - myPos).Magnitude <= range then
+                            table.insert(all, { p.Character, pHd })
+                        end
+                    end
+                end
+            end
+            if Config.DungeonFAMobs then
+                local en = Workspace:FindFirstChild("Enemies")
+                if en then
+                    for _, n in pairs(en:GetChildren()) do
+                        local nH = n:FindFirstChildOfClass("Humanoid")
+                        local nR = n:FindFirstChild("HumanoidRootPart")
+                        local nHd = n:FindFirstChild("Head")
+                        if nH and nR and nHd and nH.Health > 0 and (nR.Position - myPos).Magnitude <= range then
+                            table.insert(all, { n, nHd })
+                        end
+                    end
+                end
+            end
+            if #all > 0 then
+                RA:FireServer(0)
+                for _, t in pairs(all) do
+                    pcall(function() RH:FireServer(t[2], all) end)
+                end
+            end
+        end)
+    end
+end)
+
+
+-- ==================== SKYBOX / VISUALS ====================
+local CestianSkyboxes = {
+    Minecraft      = {Bk='rbxassetid://1876545003',Dn='rbxassetid://1876544331',Ft='rbxassetid://1876542941',Lf='rbxassetid://1876543392',Rt='rbxassetid://1876543764',Up='rbxassetid://1876544642'},
+    PurpleDay      = {Bk='rbxassetid://296908715', Dn='rbxassetid://296908724', Ft='rbxassetid://296908740', Lf='rbxassetid://296908755', Rt='rbxassetid://296908764', Up='rbxassetid://296908769'},
+    RedNight       = {Bk='rbxassetid://401664839', Dn='rbxassetid://401664862', Ft='rbxassetid://401664960', Lf='rbxassetid://401664881', Rt='rbxassetid://401664901', Up='rbxassetid://401664936'},
+    Trollge        = {Bk='rbxassetid://6155393905',Dn='rbxassetid://6155393905',Ft='rbxassetid://6155393905',Lf='rbxassetid://6155393905',Rt='rbxassetid://6155393905',Up='rbxassetid://6155393905'},
+    Night          = {Bk='rbxassetid://48020371',  Dn='rbxassetid://48020144',  Ft='rbxassetid://48020234',  Lf='rbxassetid://48020211',  Rt='rbxassetid://48020254',  Up='rbxassetid://48020383'},
+    Space          = {Bk='rbxassetid://149397692', Dn='rbxassetid://149397686', Ft='rbxassetid://149397697', Lf='rbxassetid://149397684', Rt='rbxassetid://149397688', Up='rbxassetid://149397702'},
+    Default        = {Bk='rbxassetid://6444884337',Dn='rbxassetid://6444884785',Ft='rbxassetid://6444884337',Lf='rbxassetid://6444884337',Rt='rbxassetid://6444884337',Up='rbxassetid://6412503613'},
+    VibeMorning    = {Bk='rbxassetid://1417494030',Dn='rbxassetid://1417494146',Ft='rbxassetid://1417494253',Lf='rbxassetid://1417494402',Rt='rbxassetid://1417494499',Up='rbxassetid://1417494643'},
+    VibeNight      = {Bk='rbxassetid://5084575798',Dn='rbxassetid://5084575916',Ft='rbxassetid://5103949679',Lf='rbxassetid://5103948542',Rt='rbxassetid://5103948784',Up='rbxassetid://5084576400'},
+    PurpleSplash   = {Bk='rbxassetid://8539982183',Dn='rbxassetid://8539981943',Ft='rbxassetid://8539981721',Lf='rbxassetid://8539981424',Rt='rbxassetid://8539980766',Up='rbxassetid://8539981085'},
+    GreenSpace     = {Bk='rbxassetid://159248188', Dn='rbxassetid://159248183', Ft='rbxassetid://159248187', Lf='rbxassetid://159248173', Rt='rbxassetid://159248192', Up='rbxassetid://159248176'},
+    Snowy          = {Bk='rbxassetid://155657655', Dn='rbxassetid://155674246', Ft='rbxassetid://155657609', Lf='rbxassetid://155657671', Rt='rbxassetid://155657619', Up='rbxassetid://155674931'},
+    Spongebob      = {Bk='rbxassetid://10287764626',Dn='rbxassetid://10287766382',Ft='rbxassetid://10287764626',Lf='rbxassetid://10287763421',Rt='rbxassetid://10287764626',Up='rbxassetid://10287767597'},
+    PinkDay        = {Bk='rbxassetid://271042516', Dn='rbxassetid://271077243', Ft='rbxassetid://271042556', Lf='rbxassetid://271042310', Rt='rbxassetid://271042467', Up='rbxassetid://271077958'},
+    AlienRed       = {Bk='rbxassetid://1012890',   Dn='rbxassetid://1012891',   Ft='rbxassetid://1012887',   Lf='rbxassetid://1012889',   Rt='rbxassetid://1012888',   Up='rbxassetid://1014449'},
+    WallsOfAutumn  = {Bk='rbxassetid://7123244709',Dn='rbxassetid://7123246497',Ft='rbxassetid://7123255895',Lf='rbxassetid://7123257992',Rt='rbxassetid://7123279103',Up='rbxassetid://7123281828'},
+    ColdWinterness = {Bk='rbxassetid://7123754562',Dn='rbxassetid://7123756028',Ft='rbxassetid://7123767422',Lf='rbxassetid://7123758897',Rt='rbxassetid://7123760563',Up='rbxassetid://7123762364'},
+    Oblivion       = {Bk='rbxassetid://7123654189',Dn='rbxassetid://7123657455',Ft='rbxassetid://7123662047',Lf='rbxassetid://7123664533',Rt='rbxassetid://7123666598',Up='rbxassetid://7123668994'},
+    ClassicSky     = {Bk='rbxassetid://672345740', Dn='rbxassetid://672345828', Ft='rbxassetid://672345879', Lf='rbxassetid://672345927', Rt='rbxassetid://672346006', Up='rbxassetid://672346072'},
+    PurpleNight    = {Bk='rbxassetid://5084575798',Dn='rbxassetid://5084575916',Ft='rbxassetid://5103949679',Lf='rbxassetid://5103948542',Rt='rbxassetid://5103948784',Up='rbxassetid://5084576400'},
+    PurpleDayClear = {Bk='rbxassetid://6847607535',Dn='rbxassetid://6847607977',Ft='rbxassetid://6847608302',Lf='rbxassetid://6847608608',Rt='rbxassetid://6847608986',Up='rbxassetid://6847609323'},
+    YellowDay      = {Bk='rbxassetid://2651432901',Dn='rbxassetid://2651434974',Ft='rbxassetid://2651435990',Lf='rbxassetid://2651436494',Rt='rbxassetid://2651436979',Up='rbxassetid://2651437350'},
+    MinecraftSky   = {Bk='rbxassetid://8735166756',Dn='rbxassetid://8735166707',Ft='rbxassetid://8735231668',Lf='rbxassetid://8735166755',Rt='rbxassetid://8735166751',Up='rbxassetid://8735166729'},
+    Sunset         = {Bk='rbxassetid://150939022', Dn='rbxassetid://150939038', Ft='rbxassetid://150939047', Lf='rbxassetid://150939056', Rt='rbxassetid://150939063', Up='rbxassetid://150939082'},
+    CartoonSky     = {Bk='rbxassetid://6778646360',Dn='rbxassetid://6778658683',Ft='rbxassetid://6778648039',Lf='rbxassetid://6778649136',Rt='rbxassetid://6778650519',Up='rbxassetid://6778658364'},
+    Anime          = {Bk='rbxassetid://7643700666',Dn='rbxassetid://7643743687',Ft='rbxassetid://7644304186',Lf='rbxassetid://7644288724',Rt='rbxassetid://7643700819',Up='rbxassetid://7643757404'},
+    HellSky        = {Bk='rbxassetid://437430787', Dn='rbxassetid://437430804', Ft='rbxassetid://437430543', Lf='rbxassetid://437430732', Rt='rbxassetid://437430747', Up='rbxassetid://437430771'},
+    StarryNight    = {Bk='rbxassetid://8291078911',Dn='rbxassetid://8291077403',Ft='rbxassetid://8291081613',Lf='rbxassetid://8291074004',Rt='rbxassetid://8291080353',Up='rbxassetid://8291075054'},
+    Omori          = {Bk='rbxassetid://8767416629',Dn='rbxassetid://8767416629',Ft='rbxassetid://8767416629',Lf='rbxassetid://8767416629',Rt='rbxassetid://8767416629',Up='rbxassetid://8767416629'},
+    c00lkidd       = {Bk='rbxassetid://433381097', Dn='rbxassetid://433381097', Ft='rbxassetid://433381097', Lf='rbxassetid://433381097', Rt='rbxassetid://433381097', Up='rbxassetid://433381097'},
+    ClearDay       = {Bk='rbxassetid://591058823', Dn='rbxassetid://591059876', Ft='rbxassetid://591058104', Lf='rbxassetid://591057861', Rt='rbxassetid://591057625', Up='rbxassetid://591059642'},
+    Mountains      = {Bk='rbxassetid://324014980', Dn='rbxassetid://324015477', Ft='rbxassetid://324014995', Lf='rbxassetid://324014679', Rt='rbxassetid://324015013', Up='rbxassetid://324015409'},
+    Forest         = {Bk='rbxassetid://70945545',  Dn='rbxassetid://70945449',  Ft='rbxassetid://70945487',  Lf='rbxassetid://70945523',  Rt='rbxassetid://70945508',  Up='rbxassetid://70945531'},
+    LargeForest    = {Bk='rbxassetid://17428978603',Dn='rbxassetid://17428977445',Ft='rbxassetid://17428977114',Lf='rbxassetid://17428978399',Rt='rbxassetid://17428976828',Up='rbxassetid://17428976669'},
+    Crimson        = {Bk='rbxassetid://15832429892',Dn='rbxassetid://15832430998',Ft='rbxassetid://15832430210',Lf='rbxassetid://15832430671',Rt='rbxassetid://15832431198',Up='rbxassetid://15832429401'},
+    PumpkinHill    = {Bk='rbxassetid://11202510597',Dn='rbxassetid://11202510255',Ft='rbxassetid://11202509993',Lf='rbxassetid://11202510806',Rt='rbxassetid://11202511066',Up='rbxassetid://11202509704'},
+    AnimeIsland    = {Bk='rbxassetid://14753804949',Dn='rbxassetid://14753795573',Ft='rbxassetid://14753807625',Lf='rbxassetid://14753797417',Rt='rbxassetid://14753799966',Up='rbxassetid://14753810287'},
+    SnowyMountains = {Bk='rbxassetid://368385273', Dn='rbxassetid://48015300',   Ft='rbxassetid://368388290', Lf='rbxassetid://368390615', Rt='rbxassetid://368385190', Up='rbxassetid://48015387'},
+    Desert         = {Bk='rbxassetid://161319957', Dn='rbxassetid://161319965', Ft='rbxassetid://161319970', Lf='rbxassetid://161319983', Rt='rbxassetid://161319989', Up='rbxassetid://161319996'},
+    Cloudy         = {Bk='rbxassetid://225469345', Dn='rbxassetid://225469349', Ft='rbxassetid://225469359', Lf='rbxassetid://225469364', Rt='rbxassetid://225469372', Up='rbxassetid://225469380'},
+    Island         = {Bk='rbxassetid://319343577', Dn='rbxassetid://319343653', Ft='rbxassetid://319343666', Lf='rbxassetid://319343686', Rt='rbxassetid://319343631', Up='rbxassetid://319343614'},
+    OrangeFog      = {Bk='rbxassetid://458016711', Dn='rbxassetid://458016826', Ft='rbxassetid://458016532', Lf='rbxassetid://458016655', Rt='rbxassetid://458016782', Up='rbxassetid://458016792'},
+    FadeNight      = {Bk='rbxassetid://16888843486',Dn='rbxassetid://16888845693',Ft='rbxassetid://16888848245',Lf='rbxassetid://16888850949',Rt='rbxassetid://16888854243',Up='rbxassetid://16888857144'},
+    Office         = {Bk='rbxassetid://658623433', Dn='rbxassetid://316342560', Ft='rbxassetid://658625205', Lf='rbxassetid://658627155', Rt='rbxassetid://658628504', Up='rbxassetid://658632701'},
+    Spongebob2     = {Bk='rbxassetid://12049872454',Dn='rbxassetid://12049872284',Ft='rbxassetid://12049872181',Lf='rbxassetid://12049872074',Rt='rbxassetid://12049871884',Up='rbxassetid://12049871774'},
+    PurpleFog      = {Bk='rbxassetid://17279854976',Dn='rbxassetid://17279856318',Ft='rbxassetid://17279858447',Lf='rbxassetid://17279860360',Rt='rbxassetid://17279862234',Up='rbxassetid://17279864507'},
+    EarthSpace     = {Bk='rbxassetid://15753305495',Dn='rbxassetid://15753362674',Ft='rbxassetid://15753305823',Lf='rbxassetid://15753310707',Rt='rbxassetid://15753304774',Up='rbxassetid://15753304473'},
+    GreenCloudy    = {Bk='rbxassetid://921882045', Dn='rbxassetid://921881907', Ft='rbxassetid://921882121', Lf='rbxassetid://921881811', Rt='rbxassetid://921881989', Up='rbxassetid://921882259'},
+    SummerDay      = {Bk='rbxassetid://135483466', Dn='rbxassetid://135483484', Ft='rbxassetid://135483461', Lf='rbxassetid://135483495', Rt='rbxassetid://135483499', Up='rbxassetid://135483475'},
+    SnowyPlains    = {Bk='rbxassetid://155657655', Dn='rbxassetid://155674246', Ft='rbxassetid://155657609', Lf='rbxassetid://155657671', Rt='rbxassetid://155657619', Up='rbxassetid://155674931'},
+    Underwater     = {Bk='rbxassetid://227635868', Dn='rbxassetid://227635921', Ft='rbxassetid://227635954', Lf='rbxassetid://227635974', Rt='rbxassetid://227635990', Up='rbxassetid://227636031'},
+    BlueAbyss      = {Bk='rbxassetid://16269815885',Dn='rbxassetid://16269839652',Ft='rbxassetid://16269798011',Lf='rbxassetid://16269813852',Rt='rbxassetid://16269814948',Up='rbxassetid://16269829700'},
+    Poison         = {Bk='rbxassetid://1370716695',Dn='rbxassetid://1370716766', Ft='rbxassetid://1370716833', Lf='rbxassetid://1370716898', Rt='rbxassetid://1370716955', Up='rbxassetid://1370717024'},
+    BlueSpace      = {Bk='rbxassetid://1127563035',Dn='rbxassetid://1127563006', Ft='rbxassetid://1127563026', Lf='rbxassetid://1127563216', Rt='rbxassetid://1127563115', Up='rbxassetid://1127562999'},
+    AnimeMountains = {Bk='rbxassetid://12849370744',Dn='rbxassetid://12849378890',Ft='rbxassetid://12849390276',Lf='rbxassetid://12849405549',Rt='rbxassetid://12849398428',Up='rbxassetid://12849426002'},
+    PinkGradient   = {Bk='rbxassetid://5371541816',Dn='rbxassetid://5371541154', Ft='rbxassetid://5371541816', Lf='rbxassetid://5371541816', Rt='rbxassetid://5371541816', Up='rbxassetid://5371540604'},
+    YellowGradient = {Bk='rbxassetid://159005370', Dn='rbxassetid://858422412',  Ft='rbxassetid://159005370', Lf='rbxassetid://159005370', Rt='rbxassetid://159005370', Up='rbxassetid://159006363'},
+    BlueGradient   = {Bk='rbxassetid://4628466090',Dn='rbxassetid://4628471901', Ft='rbxassetid://4628466090', Lf='rbxassetid://4628466090', Rt='rbxassetid://4628466090', Up='rbxassetid://4628472152'},
+    GreenNebula    = {Bk='rbxassetid://47974894',  Dn='rbxassetid://47974690',   Ft='rbxassetid://47974821',   Lf='rbxassetid://47974776',   Rt='rbxassetid://47974859',   Up='rbxassetid://47974909'},
+    OrangeGradient = {Bk='rbxassetid://6902754982',Dn='rbxassetid://6902795826', Ft='rbxassetid://6902754982', Lf='rbxassetid://6902754982', Rt='rbxassetid://6902754982', Up='rbxassetid://6902796078'},
+    GreenAurora    = {Bk='rbxassetid://16563478983',Dn='rbxassetid://16563481302',Ft='rbxassetid://16563484084',Lf='rbxassetid://16563485362',Rt='rbxassetid://16563487078',Up='rbxassetid://16563489821'},
+    Stormy         = {Bk="http://www.roblox.com/asset/?id=18703245834", Dn="http://www.roblox.com/asset/?id=18703243349", Ft="http://www.roblox.com/asset/?id=18703240532", Lf="http://www.roblox.com/asset/?id=18703237556", Rt="http://www.roblox.com/asset/?id=18703235430", Up="http://www.roblox.com/asset/?id=18703232671"},
+    BlueSpace2     = {Bk="rbxassetid://15536110634", Dn="rbxassetid://15536112543", Ft="rbxassetid://15536116141", Lf="rbxassetid://15536114370", Rt="rbxassetid://15536118762", Up="rbxassetid://15536117282"},
+    Pink           = {Bk="rbxassetid://12216109205", Dn="rbxassetid://12216109875", Ft="rbxassetid://12216109489", Lf="rbxassetid://12216110170", Rt="rbxassetid://12216110471", Up="rbxassetid://12216108877"},
+    BlackStorm     = {Bk="rbxassetid://15502511288", Dn="rbxassetid://15502508460", Ft="rbxassetid://15502510289", Lf="rbxassetid://15502507918", Rt="rbxassetid://15502509398", Up="rbxassetid://15502511911"},
+    Realistic      = {Bk="rbxassetid://653719502", Dn="rbxassetid://653718790", Ft="rbxassetid://653719067", Lf="rbxassetid://653719190", Rt="rbxassetid://653718931", Up="rbxassetid://653719321"},
+}
+local currentSky, selectedSky, skyEnabled = nil, "Default", false
+local alwaysDay, alwaysNight, timeConn, dayTime = false, false, nil, 14
+local skyNames = {}
+for name in pairs(CestianSkyboxes) do table.insert(skyNames, name) end
+table.sort(skyNames)
+
+local function ClearSky()
+    if currentSky then pcall(function() currentSky:Destroy() end); currentSky = nil end
+    for _, v in pairs(Lighting:GetChildren()) do
+        if v:IsA("Sky") then pcall(function() v:Destroy() end) end
+    end
+end
+local function ApplySky(name)
+    ClearSky()
+    if not skyEnabled then return end
+    local data = CestianSkyboxes[name]
+    if not data then return end
+    local sky = Instance.new("Sky")
+    sky.Name = "doxi9Sky_" .. name
+    sky.SkyboxBk, sky.SkyboxDn, sky.SkyboxFt = data.Bk, data.Dn, data.Ft
+    sky.SkyboxLf, sky.SkyboxRt, sky.SkyboxUp = data.Lf, data.Rt, data.Up
+    sky.Parent = Lighting
+    currentSky = sky
+end
+local function StopTimeLock()
+    if timeConn then timeConn:Disconnect(); timeConn = nil end
+end
+local function StartTimeLock()
+    StopTimeLock()
+    timeConn = RunService.Heartbeat:Connect(function()
+        if alwaysDay then
+            Lighting.ClockTime = dayTime
+            Lighting.Brightness = 2
+            Lighting.GlobalShadows = false
+        elseif alwaysNight then
+            Lighting.ClockTime = 0
+            Lighting.Brightness = 0.5
+        end
+    end)
+end
+
+
+-- ==================== NOCLIP / INF JUMP / WATER / LAVA ====================
+local noclipConn = nil
+local function startNoclip()
+    Config.Noclip = true
+    if noclipConn then noclipConn:Disconnect() end
+    noclipConn = RunService.Stepped:Connect(function()
+        if not Config.Noclip then return end
+        local char = lp.Character
+        if not char then return end
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then part.CanCollide = false end
+        end
+    end)
+end
+local function stopNoclip()
+    Config.Noclip = false
+    if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
+end
+
+local lastInfJump = 0
+UIS.JumpRequest:Connect(function()
+    if not Config.InfiniteJump then return end
+    local now = tick()
+    if now - lastInfJump < 0.2 then return end
+    lastInfJump = now
+    local char = lp.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+local waterPart = nil
+RunService.Heartbeat:Connect(function()
+    if not Config.WalkOnWater then
+        if waterPart then pcall(function() waterPart:Destroy() end); waterPart = nil end
+        return
+    end
+    local hrp = humanoidRootPart
+    if not hrp then return end
+    if not waterPart or not waterPart.Parent then
+        waterPart = Instance.new("Part")
+        waterPart.Name = "doxi9WaterWalk"
+        waterPart.Size = Vector3.new(8, 1, 8)
+        waterPart.Anchored = true
+        waterPart.CanCollide = true
+        waterPart.Transparency = 1
+        waterPart.Parent = Workspace
+    end
+    pcall(function()
+        waterPart.CFrame = CFrame.new(hrp.Position.X, math.min(hrp.Position.Y - 3, 2), hrp.Position.Z)
+        if hrp.Position.Y < 5 then
+            waterPart.CFrame = CFrame.new(hrp.Position.X, 1, hrp.Position.Z)
+        end
+    end)
+end)
+
+local antiLavaConn = nil
+local function startAntiLava()
+    Config.AntiLava = true
+    if antiLavaConn then antiLavaConn:Disconnect() end
+    antiLavaConn = RunService.Stepped:Connect(function()
+        if not Config.AntiLava then return end
+        local char = lp.Character
+        if not char then return end
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                part.CanTouch = false
+            end
+        end
+    end)
+end
+local function stopAntiLava()
+    Config.AntiLava = false
+    if antiLavaConn then antiLavaConn:Disconnect(); antiLavaConn = nil end
+    local char = lp.Character
+    if char then
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then pcall(function() part.CanTouch = true end) end
+        end
+    end
+end
+
+
+-- ==================== ESP PLAYERS ====================
+_G.ESP_Master = false
+_G.ESP_ShowName = true
+_G.ESP_ShowHealth = true
+_G.ESP_ShowDistance = true
+_G.ESP_TeamColor = true
+_G.ESP_ShowLevel = true
+_G.ESP_ShowPVPStatus = true
+_G.ESP_ShowTracers = false
+_G.ESP_TracerColor = Color3.fromRGB(255, 255, 255)
+_G.ESP_HighlightColor = Color3.fromRGB(30, 30, 30)
+_G.ESP_FontSize = 12
+
+local V_Tracers = {}
+local V_PlayerCharConns = {}
+
+local function V_CheckPVP(plr)
+    if plr:GetAttribute("PvpDisabled") == false then return true end
+    if plr:GetAttribute("InCombat") == true or plr:GetAttribute("CombatPd") == true then return true end
+    for name, value in pairs(plr:GetAttributes()) do
+        if string.find(string.lower(name), "pvp") and value == true then return true end
+    end
+    local ls = plr:FindFirstChild("leaderstats")
+    if ls and ls:FindFirstChild("PVP") then
+        local v = ls.PVP.Value
+        if v == "Enabled" or v == true then return true end
+    end
+    return false
+end
+
+local function V_removeTracer(p)
+    if V_Tracers[p] then
+        pcall(function()
+            V_Tracers[p].Visible = false
+            V_Tracers[p]:Remove()
+        end)
+        V_Tracers[p] = nil
+    end
+end
+
+local function V_removeESP(p)
+    V_removeTracer(p)
+    if p.Character then
+        local h = p.Character:FindFirstChild("V_ESP_Highlight")
+        if h then h:Destroy() end
+        local head = p.Character:FindFirstChild("Head")
+        if head then
+            local bill = head:FindFirstChild("V_ESP_Billboard")
+            if bill then bill:Destroy() end
+        end
+    end
+end
+
+local function V_createESP(p)
+    if p == lp or not _G.ESP_Master then return end
+    local char = p.Character
+    if not char then return end
+    local head = char:FindFirstChild("Head")
+    if not head then return end
+
+    if not char:FindFirstChild("V_ESP_Highlight") then
+        local h = Instance.new("Highlight")
+        h.Name = "V_ESP_Highlight"
+        h.FillColor = _G.ESP_HighlightColor
+        h.OutlineColor = Color3.fromRGB(255, 255, 255)
+        h.FillTransparency = 0.55
+        h.OutlineTransparency = 0.1
+        h.Adornee = char
+        h.Parent = char
+    end
+
+    if not head:FindFirstChild("V_ESP_Billboard") then
+        local bill = Instance.new("BillboardGui")
+        bill.Name = "V_ESP_Billboard"
+        bill.AlwaysOnTop = true
+        bill.Size = UDim2.new(0, 200, 0, 110)
+        bill.StudsOffset = Vector3.new(0, 4.5, 0)
+        bill.Adornee = head
+        bill.Parent = head
+
+        local text = Instance.new("TextLabel")
+        text.Name = "InfoLabel"
+        text.Size = UDim2.new(1, 0, 0, 80)
+        text.BackgroundTransparency = 1
+        text.TextStrokeTransparency = 0.1
+        text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        text.Font = Enum.Font.GothamBold
+        text.TextSize = _G.ESP_FontSize
+        text.TextColor3 = Color3.fromRGB(255, 255, 255)
+        text.RichText = true
+        text.TextYAlignment = Enum.TextYAlignment.Bottom
+        text.Parent = bill
+
+        local barBG = Instance.new("Frame")
+        barBG.Name = "HealthBarBG"
+        barBG.Size = UDim2.new(0, 110, 0, 5)
+        barBG.Position = UDim2.new(0.5, -55, 0, 90)
+        barBG.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        barBG.BorderSizePixel = 0
+        barBG.Visible = false
+        barBG.Parent = bill
+        Instance.new("UICorner", barBG).CornerRadius = UDim.new(1, 0)
+
+        local barFG = Instance.new("Frame")
+        barFG.Name = "HealthBarFG"
+        barFG.Size = UDim2.new(1, 0, 1, 0)
+        barFG.BackgroundColor3 = Color3.fromRGB(0, 255, 130)
+        barFG.BorderSizePixel = 0
+        barFG.Parent = barBG
+        Instance.new("UICorner", barFG).CornerRadius = UDim.new(1, 0)
+    end
+end
+
+local function V_updateTracer(p, targetHRP)
+    if not _G.ESP_ShowTracers or not _G.ESP_Master then
+        V_removeTracer(p)
+        return
+    end
+    local myHRP = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+    if myHRP and targetHRP then
+        local cam = Workspace.CurrentCamera
+        local startPos, startEv = cam:WorldToViewportPoint(myHRP.Position)
+        local endPos, ev = cam:WorldToViewportPoint(targetHRP.Position)
+        if ev and startEv then
+            local tr = V_Tracers[p]
+            if not tr then
+                local okd, dline = pcall(function() return Drawing.new("Line") end)
+                if not okd or not dline then return end
+                tr = dline
+                V_Tracers[p] = tr
+            end
+            tr.Visible = true
+            tr.From = Vector2.new(startPos.X, startPos.Y)
+            tr.To = Vector2.new(endPos.X, endPos.Y)
+            if _G.ESP_TeamColor and p.TeamColor then
+                tr.Color = p.TeamColor.Color
+            else
+                tr.Color = _G.ESP_TracerColor
+            end
+            tr.Thickness = 1.8
+            tr.Transparency = 0.75
+        else
+            V_removeTracer(p)
+        end
+    else
+        V_removeTracer(p)
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    if not _G.ESP_Master then return end
+    local myHRP = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == lp then continue end
+        local char = p.Character
+        if not char then
+            V_removeESP(p)
+            continue
+        end
+        local head = char:FindFirstChild("Head")
+        local hrp2 = char:FindFirstChild("HumanoidRootPart")
+        local hum2 = char:FindFirstChildOfClass("Humanoid")
+        if not (head and hrp2 and hum2) then
+            V_removeESP(p)
+            continue
+        end
+
+        V_createESP(p)
+
+        if _G.ESP_ShowTracers then
+            V_updateTracer(p, hrp2)
+        else
+            V_removeTracer(p)
+        end
+
+        local hl = char:FindFirstChild("V_ESP_Highlight")
+        if hl then
+            if _G.ESP_TeamColor and p.TeamColor then
+                hl.OutlineColor = p.TeamColor.Color
+            else
+                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            end
+        end
+
+        local bill = head:FindFirstChild("V_ESP_Billboard")
+        if bill then
+            local info = bill:FindFirstChild("InfoLabel")
+            local barBG = bill:FindFirstChild("HealthBarBG")
+            local barFG = barBG and barBG:FindFirstChild("HealthBarFG")
+
+            if info then
+                local display = ""
+                if _G.ESP_ShowName then
+                    display = display .. '<font color="#FFFFFF">' .. p.Name .. '</font>\n'
+                end
+                if _G.ESP_ShowLevel then
+                    local lvl = "?"
+                    pcall(function()
+                        if p:FindFirstChild("Data") and p.Data:FindFirstChild("Level") then
+                            lvl = tostring(p.Data.Level.Value)
+                        end
+                    end)
+                    display = display .. '<font color="#FFD700">Lv. ' .. lvl .. '</font>\n'
+                end
+                if _G.ESP_ShowPVPStatus then
+                    if V_CheckPVP(p) then
+                        display = display .. '<font color="#FF4D4D">[ Enabled PVP ]</font>\n'
+                    else
+                        display = display .. '<font color="#00FF88">[ Safe PVP ]</font>\n'
+                    end
+                end
+                local hpText = ""
+                if _G.ESP_ShowHealth then
+                    hpText = '<font color="#FFFFFF">HP: ' .. math.floor(hum2.Health) .. "/" .. math.floor(hum2.MaxHealth) .. '</font> '
+                end
+                local distText = ""
+                if _G.ESP_ShowDistance and myHRP then
+                    distText = '<font color="#FFFFFF">[' .. math.floor((myHRP.Position - hrp2.Position).Magnitude) .. 'm]</font>'
+                end
+                if _G.ESP_ShowHealth or _G.ESP_ShowDistance then
+                    display = display .. hpText .. distText .. "\n"
+                end
+                info.Text = display
+                info.TextSize = _G.ESP_FontSize
+            end
+
+            if barBG and barFG then
+                if _G.ESP_ShowHealth then
+                    barBG.Visible = true
+                    local hpPercent = math.clamp(hum2.Health / hum2.MaxHealth, 0, 1)
+                    barFG.Size = UDim2.fromScale(hpPercent, 1)
+                    if hpPercent > 0.5 then
+                        barFG.BackgroundColor3 = Color3.fromRGB(255 * (1 - hpPercent) * 2, 255, 50)
+                    else
+                        barFG.BackgroundColor3 = Color3.fromRGB(255, 255 * hpPercent * 2, 50)
+                    end
+                else
+                    barBG.Visible = false
+                end
+            end
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    V_removeESP(p)
+    if V_PlayerCharConns[p] then
+        V_PlayerCharConns[p]:Disconnect()
+        V_PlayerCharConns[p] = nil
+    end
+end)
+
+Players.PlayerAdded:Connect(function(p)
+    V_PlayerCharConns[p] = p.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        if _G.ESP_Master then V_createESP(p) end
+    end)
+end)
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= lp then
+        if p.Character then V_createESP(p) end
+        V_PlayerCharConns[p] = p.CharacterAdded:Connect(function()
+            task.wait(0.5)
+            if _G.ESP_Master then V_createESP(p) end
+        end)
+    end
+end
+
+
+-- ==================== Z BOOST ====================
+local ZBoost = {
+    Enabled = false,
+    Power = 450,
+    Duration = 0.55,
+    Gui = nil,
+}
+
+local function ZBoost_DestroyGui()
+    if ZBoost.Gui then
+        pcall(function() ZBoost.Gui:Destroy() end)
+        ZBoost.Gui = nil
+    end
+end
+
+local function ZBoost_Do()
+    if not Config.ZBoostEnabled then return end
+    local char = lp.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local dir = Camera.CFrame.LookVector
+    local power = tonumber(Config.ZBoostPower) or 450
+    local dur = tonumber(Config.ZBoostDuration) or 0.55
+
+    local att = Instance.new("Attachment")
+    att.Parent = hrp
+
+    local lv = Instance.new("LinearVelocity")
+    lv.MaxForce = 99999999
+    lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+    lv.VectorVelocity = dir * power
+    lv.Attachment0 = att
+    lv.Parent = hrp
+
+    task.delay(dur, function()
+        if lv and lv.Parent then pcall(function() lv:Destroy() end) end
+        if att and att.Parent then pcall(function() att:Destroy() end) end
+    end)
+end
+
+local function ZBoost_CreateGui()
+    ZBoost_DestroyGui()
+    if not Config.ZBoostEnabled then return end
+
+    local parent = lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+    if not parent then
+        parent = CoreGui
+    end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "doxi9_ZBoost"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.Parent = parent
+    ZBoost.Gui = gui
+
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(0, 90, 0, 42)
+    f.Position = UDim2.new(0.37, 0, 0.26, 0)
+    f.BackgroundColor3 = Color3.fromRGB(75, 30, 135)
+    f.Active = true
+    f.Draggable = true
+    f.Parent = gui
+    Instance.new("UICorner", f).CornerRadius = UDim.new(0, 12)
+
+    local zBtn = Instance.new("TextButton")
+    zBtn.Size = UDim2.new(0, 40, 0, 30)
+    zBtn.Position = UDim2.new(0, 12, 0, 6)
+    zBtn.BackgroundColor3 = Color3.fromRGB(210, 140, 255)
+    zBtn.Text = "Z"
+    zBtn.TextSize = 18
+    zBtn.TextColor3 = Color3.new(1, 1, 1)
+    zBtn.Font = Enum.Font.GothamBold
+    zBtn.Parent = f
+    Instance.new("UICorner", zBtn).CornerRadius = UDim.new(0, 8)
+
+    zBtn.MouseButton1Click:Connect(function()
+        ZBoost_Do()
+        zBtn.Text = "!"
+        zBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 80)
+        task.delay(0.35, function()
+            if zBtn and zBtn.Parent then
+                zBtn.Text = "Z"
+                zBtn.BackgroundColor3 = Color3.fromRGB(210, 140, 255)
+            end
+        end)
+    end)
+end
+
+function StartZBoost()
+    Config.ZBoostEnabled = true
+    ZBoost_CreateGui()
+end
+
+function StopZBoost()
+    Config.ZBoostEnabled = false
+    ZBoost_DestroyGui()
+end
+
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.Z and Config.ZBoostEnabled then
+        ZBoost_Do()
+    end
+end)
+
+
+-- ==================== HITBOX EXPANDER ====================
+local HitboxState = {
+    enabled = false,
+    size = 12,
+    visual = false,
+    npcs = false,
+    originals = setmetatable({}, { __mode = "k" }),
+    boxes = {},
+}
+
+local function HB_key(model)
+    local plr = Players:GetPlayerFromCharacter(model)
+    if plr then return "p:" .. plr.Name end
+    return "m:" .. tostring(model)
+end
+
+local function HB_save(head)
+    if not head or HitboxState.originals[head] then return end
+    HitboxState.originals[head] = {
+        Size = head.Size,
+        Transparency = head.Transparency,
+        CanCollide = head.CanCollide,
+        Massless = head.Massless,
+    }
+end
+
+local function HB_restore(head)
+    local o = HitboxState.originals[head]
+    if not o or not head then return end
+    pcall(function()
+        head.Size = o.Size
+        head.Transparency = o.Transparency
+        head.CanCollide = o.CanCollide
+        head.Massless = o.Massless
+    end)
+    HitboxState.originals[head] = nil
+end
+
+local function HB_clearVisual(model)
+    local k = HB_key(model)
+    local box = HitboxState.boxes[k]
+    if box then pcall(function() box:Destroy() end); HitboxState.boxes[k] = nil end
+end
+
+local function HB_applyModel(model, enable)
+    if not model or not model:IsA("Model") or model == lp.Character then return end
+    local head = model:FindFirstChild("Head")
+    if not head or not head:IsA("BasePart") then return end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+    if enable then
+        HB_save(head)
+        local s = tonumber(HitboxState.size) or 12
+        pcall(function()
+            head.Size = Vector3.new(s, s, s)
+            head.Transparency = 1
+            head.CanCollide = false
+            head.Massless = true
+        end)
+        if HitboxState.visual then
+            local k = HB_key(model)
+            local box = HitboxState.boxes[k]
+            if not box or not box.Parent then
+                box = Instance.new("SelectionBox")
+                box.Color3 = Color3.new(1,1,1)
+                box.LineThickness = 0.05
+                box.SurfaceTransparency = 1
+                box.Parent = Workspace
+                HitboxState.boxes[k] = box
+            end
+            box.Adornee = head
+            box.Visible = true
+        else
+            HB_clearVisual(model)
+        end
+    else
+        HB_restore(head)
+        HB_clearVisual(model)
+    end
+end
+
+local function HB_should(model)
+    if not HitboxState.enabled then return false end
+    local plr = Players:GetPlayerFromCharacter(model)
+    if plr then return plr ~= lp end
+    if not HitboxState.npcs then return false end
+    local enemies = Workspace:FindFirstChild("Enemies")
+    return enemies and model.Parent == enemies
+end
+
+function ApplyHitboxAll()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp and p.Character then HB_applyModel(p.Character, HB_should(p.Character)) end
+    end
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if enemies then
+        for _, m in ipairs(enemies:GetChildren()) do HB_applyModel(m, HB_should(m)) end
+    end
+end
+
+function ClearHitboxAll()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Character then HB_applyModel(p.Character, false) end
+    end
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if enemies then
+        for _, m in ipairs(enemies:GetChildren()) do HB_applyModel(m, false) end
+    end
+    for head,_ in pairs(HitboxState.originals) do HB_restore(head) end
+    for k,box in pairs(HitboxState.boxes) do pcall(function() box:Destroy() end); HitboxState.boxes[k]=nil end
+end
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function(char)
+        task.wait(0.35)
+        if HitboxState.enabled then HB_applyModel(char, HB_should(char)) end
+    end)
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= lp then
+        p.CharacterAdded:Connect(function(char)
+            task.wait(0.35)
+            if HitboxState.enabled then HB_applyModel(char, HB_should(char)) end
+        end)
+    end
+end
+local enemiesFolder = Workspace:FindFirstChild("Enemies")
+if enemiesFolder then
+    enemiesFolder.ChildAdded:Connect(function(m)
+        task.wait(0.2)
+        if HitboxState.enabled and HitboxState.npcs then HB_applyModel(m, true) end
+    end)
+end
+task.spawn(function()
+    while task.wait(2) do
+        if HitboxState.enabled then ApplyHitboxAll() end
+    end
+end)
+
+-- UI
+local Window = WindUI:CreateWindow({ Title="doxi9.00", Icon="star", Theme="Dark" })
+
+local Main = Window:Tab({ Title="Main", Icon="home" })
+Main:Toggle({ Title="Fast Attack", Value=Config.FastAttack, Callback=function(v) Config.FastAttack=v; save() end })
+Main:Toggle({ Title="Attack Players", Value=Config.FAPlayers, Callback=function(v) Config.FAPlayers=v; save() end })
+Main:Toggle({ Title="Attack NPCs", Value=Config.FAMobs, Callback=function(v) Config.FAMobs=v; save() end })
+Main:Slider({ Title="FA Range", Step=50, Value={Min=50,Max=5000,Default=Config.FARange}, Callback=function(v) Config.FARange=v; save() end })
+Main:Toggle({ Title="Bring Mobs", Value=Config.BringMobs, Callback=function(v) Config.BringMobs=v; save() end })
+Main:Slider({ Title="Bring Range", Step=50, Value={Min=50,Max=5000,Default=Config.BringRange}, Callback=function(v) Config.BringRange=v; save() end })
+
+local StatsTab = Window:Tab({ Title="Auto Stats", Icon="trending-up" })
+StatsTab:Paragraph({ Title="Auto Stats", Desc="Gasta los puntos de stats automáticamente" })
+StatsTab:Dropdown({
+    Title = "Stat a subir",
+    Values = STAT_NAMES,
+    Value = Config.AutoStatTarget or "Melee",
+    Callback = function(v)
+        if type(v) == "table" then v = v[1] end
+        Config.AutoStatTarget = v
+        save()
+    end,
+})
+StatsTab:Toggle({
+    Title = "Auto Allocate Points",
+    Value = Config.AutoStats,
+    Callback = function(v)
+        if v then StartAutoStats() else StopAutoStats() end
+        save()
+    end,
+})
+StatsTab:Button({
+    Title = "Asignar 1 punto ahora",
+    Callback = function()
+        if GetStatPoints() <= 0 then
+            Notify("doxi9.00", "Sin puntos disponibles", 2)
+            return
+        end
+        Notify("doxi9.00", AllocatePoint(Config.AutoStatTarget) and "Punto enviado" or "Falló el envío", 2)
+    end,
+})
+StatsTab:Button({
+    Title = "Mostrar puntos actuales",
+    Callback = function()
+        Notify("doxi9.00", "Puntos: " .. tostring(GetStatPoints()), 2)
+    end,
+})
+StatsTab:Paragraph({ Title="Extra", Desc="Reset de stats" })
+StatsTab:Button({ Title="Reset Stats", Callback=function()
+    Notify("doxi9.00", ResetStats() and "Reset enviado" or "Falló Reset", 2)
+end })
+
+local GunAura = Window:Tab({ Title="Gun Aura", Icon="crosshair" })
+GunAura:Toggle({ Title="Gun Aura Safe", Value=Config.SafeGun, Callback=function(v) Config.SafeGun=v; save() end })
+GunAura:Toggle({ Title="Safe Mobs", Value=Config.SafeMobs, Callback=function(v) Config.SafeMobs=v; save() end })
+GunAura:Toggle({ Title="Safe Players", Value=Config.SafePlayers, Callback=function(v) Config.SafePlayers=v; save() end })
+GunAura:Slider({ Title="Safe Gun Range", Step=50, Value={Min=50,Max=30000,Default=Config.SafeRange}, Callback=function(v) Config.SafeRange=v; save() end })
+GunAura:Toggle({ Title="Super Gun Aura", Value=Config.SuperGun, Callback=function(v) Config.SuperGun=v; save() end })
+GunAura:Toggle({ Title="Super Mobs", Value=Config.SuperMobs, Callback=function(v) Config.SuperMobs=v; save() end })
+GunAura:Toggle({ Title="Super Players", Value=Config.SuperPlayers, Callback=function(v) Config.SuperPlayers=v; save() end })
+GunAura:Slider({ Title="Super Gun Range", Step=50, Value={Min=50,Max=30000,Default=Config.SuperRange}, Callback=function(v) Config.SuperRange=v; save() end })
+GunAura:Toggle({ Title="Disappear Everything", Value=Config.Disappear, Callback=function(v) setDisappear(v); save() end })
+GunAura:Paragraph({ Title="Disappear Keybind", Desc="Tecla P" })
+
+local Dungeons = Window:Tab({ Title="Dungeons", Icon="swords" })
+Dungeons:Paragraph({ Title="Bypass TP", Desc="TP a NPCs del dungeon" })
+Dungeons:Toggle({ Title="Bypass TP NPC", Value=Config.BypassTpNpc, Callback=function(v)
+    Config.BypassTpNpc=v
+    if v then StartBypassTp() else StopBypassTp() end
+    save()
+end })
+Dungeons:Slider({ Title="NPC TP Range", Step=25, Value={Min=50,Max=5000,Default=Config.BypassTpRange or 300}, Callback=function(v) Config.BypassTpRange=v; save() end })
+Dungeons:Dropdown({ Title="TP Mode", Values={"Nearest","All in Range","Bring to Me"}, Value=Config.BypassTpMode or "Nearest", Callback=function(v) Config.BypassTpMode=v; save() end })
+Dungeons:Toggle({ Title="TP Above NPC", Value=Config.BypassTpAbove, Callback=function(v) Config.BypassTpAbove=v; save() end })
+Dungeons:Slider({ Title="Height Above NPC", Step=1, Value={Min=3,Max=50,Default=Config.BypassTpHeight or 10}, Callback=function(v) Config.BypassTpHeight=v; save() end })
+
+Dungeons:Paragraph({ Title="Fruit FA (No Equip)", Desc="M1 de fruta sin equipar" })
+Dungeons:Toggle({ Title="Enable Fruit FA", Value=Config.DungeonFruitFA, Callback=function(v) Config.DungeonFruitFA=v; save() end })
+Dungeons:Toggle({ Title="Fruit → Players", Value=Config.DungeonFruitPlayers, Callback=function(v) Config.DungeonFruitPlayers=v; save() end })
+Dungeons:Toggle({ Title="Fruit → Mobs", Value=Config.DungeonFruitMobs, Callback=function(v) Config.DungeonFruitMobs=v; save() end })
+Dungeons:Slider({ Title="Fruit Range", Step=5, Value={Min=20,Max=150,Default=Config.DungeonFruitRange or 70}, Callback=function(v) Config.DungeonFruitRange=v; save() end })
+Dungeons:Slider({ Title="Fruit Interval", Step=0.005, Value={Min=0.015,Max=0.12,Default=Config.DungeonFruitInterval or 0.025}, Callback=function(v) Config.DungeonFruitInterval=v; save() end })
+Dungeons:Dropdown({ Title="Prefer Fruit", Values={"Kitsune","Dragon","Dough","Control","Pain","Venom","Leopard","Spirit","Gas","Mammoth"}, Value=Config.DungeonPreferFruit or "Kitsune", Callback=function(v) Config.DungeonPreferFruit=v; save() end })
+
+Dungeons:Paragraph({ Title="Fast Attack", Desc="RegisterAttack + RegisterHit" })
+Dungeons:Toggle({ Title="Dungeon Fast Attack", Value=Config.DungeonFA, Callback=function(v) Config.DungeonFA=v; save() end })
+Dungeons:Toggle({ Title="FA → Players", Value=Config.DungeonFAPlayers, Callback=function(v) Config.DungeonFAPlayers=v; save() end })
+Dungeons:Toggle({ Title="FA → Mobs", Value=Config.DungeonFAMobs, Callback=function(v) Config.DungeonFAMobs=v; save() end })
+Dungeons:Slider({ Title="FA Range", Step=50, Value={Min=50,Max=5000,Default=Config.DungeonFARange or 1000}, Callback=function(v) Config.DungeonFARange=v; save() end })
+Dungeons:Slider({ Title="FA Interval", Step=0.05, Value={Min=0.05,Max=1,Default=Config.DungeonFAInterval or 0.3}, Callback=function(v) Config.DungeonFAInterval=v; save() end })
+
+local Trackers = Window:Tab({ Title="Trackers", Icon="users" })
+local trackPlayerNames = {"Nearest"}
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= lp then table.insert(trackPlayerNames, p.Name) end
+end
+Players.PlayerAdded:Connect(function(p)
+    table.insert(trackPlayerNames, p.Name)
+end)
+Players.PlayerRemoving:Connect(function(p)
+    for i, n in ipairs(trackPlayerNames) do
+        if n == p.Name then table.remove(trackPlayerNames, i) break end
+    end
+end)
+Trackers:Dropdown({
+    Title = "Target Player",
+    Values = trackPlayerNames,
+    Value = Config.SelectedTrackPlayer or "Nearest",
+    Callback = function(v)
+        Config.SelectedTrackPlayer = v
+        if SilentAimModule and SilentAimModule.SetSelectedPlayer then
+            SilentAimModule:SetSelectedPlayer(v)
+        end
+        save()
+    end,
+})
+Trackers:Toggle({
+    Title = "Tween Nearest",
+    Value = Config.TweenNearest,
+    Callback = function(v)
+        Config.TweenNearest = v
+        if v then Config.TweenToPlayer = false end
+        save()
+    end,
+})
+Trackers:Toggle({
+    Title = "Tween To Player",
+    Value = Config.TweenToPlayer,
+    Callback = function(v)
+        Config.TweenToPlayer = v
+        if v then Config.TweenNearest = false end
+        save()
+    end,
+})
+Trackers:Toggle({
+    Title = "Insta TP",
+    Value = Config.InstaTP,
+    Callback = function(v) Config.InstaTP = v; save() end,
+})
+Trackers:Slider({
+    Title = "Tween Speed",
+    Step = 10,
+    Value = { Min = 50, Max = 800, Default = Config.TweenSpeed or 350 },
+    Callback = function(v) Config.TweenSpeed = v; save() end,
+})
+Trackers:Slider({
+    Title = "Offset X",
+    Step = 0.5,
+    Value = { Min = -20, Max = 20, Default = Config.TweenOX or 0 },
+    Callback = function(v) Config.TweenOX = v; save() end,
+})
+Trackers:Slider({
+    Title = "Offset Y",
+    Step = 0.5,
+    Value = { Min = -20, Max = 50, Default = Config.TweenOY or 1.5 },
+    Callback = function(v) Config.TweenOY = v; save() end,
+})
+Trackers:Slider({
+    Title = "Offset Z",
+    Step = 0.5,
+    Value = { Min = -20, Max = 20, Default = Config.TweenOZ or 3.5 },
+    Callback = function(v) Config.TweenOZ = v; save() end,
+})
+Trackers:Toggle({
+    Title = "Tracker Orbit / Fly",
+    Value = Config.TrackerFly,
+    Callback = function(v)
+        if v then
+            if Config.Fly then stopFly() end
+            StartTrackerFly()
+        else
+            StopTrackerFly()
+        end
+        save()
+    end,
+})
+Trackers:Dropdown({
+    Title = "Orbit Mode",
+    Values = {"orbit", "above", "hrp"},
+    Value = Config.TrackerPositionMode or "orbit",
+    Callback = function(v) Config.TrackerPositionMode = v; save() end,
+})
+Trackers:Slider({
+    Title = "Tracker Speed",
+    Step = 5,
+    Value = { Min = 50, Max = 500, Default = Config.TrackerFlySpeed or 275 },
+    Callback = function(v) Config.TrackerFlySpeed = v; save() end,
+})
+Trackers:Slider({
+    Title = "Orbit Radius",
+    Step = 1,
+    Value = { Min = 5, Max = 150, Default = Config.TrackerOrbitRadius or 50 },
+    Callback = function(v) Config.TrackerOrbitRadius = v; save() end,
+})
+Trackers:Toggle({
+    Title = "Auto Flee",
+    Value = Config.AutoFlee,
+    Callback = function(v)
+        Config.AutoFlee = v
+        if v then StartAutoFlee() else StopAutoFlee() end
+        save()
+    end,
+})
+Trackers:Slider({
+    Title = "Auto Flee HP %",
+    Step = 1,
+    Value = { Min = 5, Max = 100, Default = Config.AutoFleeHP or 30 },
+    Callback = function(v) Config.AutoFleeHP = v; save() end,
+})
+Trackers:Toggle({
+    Title = "Spectate Target",
+    Value = Config.Spectate,
+    Callback = function(v)
+        Config.Spectate = v
+        if not v then
+            pcall(function()
+                local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+                if hum then Workspace.CurrentCamera.CameraSubject = hum end
+            end)
+        end
+        save()
+    end,
+})
+
+local Aim = Window:Tab({ Title="Aim", Icon="target" })
+Aim:Toggle({ Title="Silent Aim Players", Value=Config.SilentPlayer, Callback=function(v)
+    Config.SilentPlayer=v
+    if SilentAimModule then SilentAimModule:SetPlayerSilentAim(v) end
+    save()
+end })
+Aim:Toggle({ Title="Silent Aim NPCs", Value=Config.SilentNPC, Callback=function(v)
+    Config.SilentNPC=v
+    if SilentAimModule then SilentAimModule:SetNPCSilentAim(v) end
+    save()
+end })
+Aim:Toggle({ Title="Only PVP Targets", Value=Config.OnlyPVP ~= false, Callback=function(v)
+    Config.OnlyPVP = v
+    save()
+end })
+Aim:Dropdown({ Title="Aim Mode", Values={"360","180","FOV"}, Value=Config.AimMode or "360", Callback=function(v)
+    Config.AimMode=v
+    if SilentAimModule then SilentAimModule:SetAimMode(v) end
+    save()
+end })
+Aim:Dropdown({ Title="Priority", Values={"Nearest","Low HP","HighestHP","Looking At Me","Lock Player"}, Value=Config.AimPriority or "Nearest", Callback=function(v)
+    Config.AimPriority=v
+    if SilentAimModule then SilentAimModule:SetTargetPriority(v) end
+    save()
+end })
+Aim:Dropdown({ Title="FOV Mode", Values={"V1","V2"}, Value=Config.FOVMode or "V1", Callback=function(v)
+    Config.FOVMode=v
+    if SilentAimModule then SilentAimModule:SetFOVMode(v) end
+    save()
+end })
+Aim:Toggle({ Title="Show FOV Circle", Value=Config.ShowFOV, Callback=function(v)
+    Config.ShowFOV=v
+    if SilentAimModule then SilentAimModule:SetShowFOVCircle(v) end
+    save()
+end })
+Aim:Slider({ Title="FOV Radius", Step=5, Value={Min=10,Max=2000,Default=Config.FOVRadius or 150}, Callback=function(v)
+    Config.FOVRadius=v
+    if SilentAimModule then SilentAimModule:SetFOVRadius(v) end
+    save()
+end })
+Aim:Slider({ Title="Max Range", Step=50, Value={Min=50,Max=10000,Default=Config.AimMaxRange or 2000}, Callback=function(v)
+    Config.AimMaxRange=v
+    if SilentAimModule then SilentAimModule:SetDistanceLimit(v) end
+    save()
+end })
+
+Aim:Paragraph({ Title="Cam Lock", Desc="Botón flotante: fija al enemigo y pega el aim" })
+Aim:Toggle({
+    Title = "Mostrar botón flotante",
+    Value = Config.CamLockBtn ~= false,
+    Callback = function(v)
+        Config.CamLockBtn = v
+        if v then CL_createButton() else CL_destroyButton() end
+        save()
+    end,
+})
+Aim:Button({
+    Title = "Cam Lock ahora (toggle)",
+    Callback = function() CL_toggle() end,
+})
+Aim:Toggle({
+    Title = "Girar personaje al objetivo",
+    Value = Config.CamLockRotate ~= false,
+    Callback = function(v) Config.CamLockRotate = v; save() end,
+})
+Aim:Toggle({
+    Title = "Auto re-lock (pegadizo)",
+    Value = Config.CamLockAutoRelock ~= false,
+    Callback = function(v) Config.CamLockAutoRelock = v; save() end,
+})
+Aim:Slider({
+    Title = "Suavizado cámara",
+    Step = 0.05,
+    Value = { Min = 0.05, Max = 1, Default = Config.CamLockSmooth or 0.25 },
+    Callback = function(v) Config.CamLockSmooth = v; save() end,
+})
+Aim:Slider({
+    Title = "Distancia cámara",
+    Step = 1,
+    Value = { Min = 4, Max = 40, Default = Config.CamLockDist or 12 },
+    Callback = function(v) Config.CamLockDist = v; save() end,
+})
+Aim:Slider({
+    Title = "Altura cámara",
+    Step = 0.5,
+    Value = { Min = -10, Max = 20, Default = Config.CamLockHeight or 3 },
+    Callback = function(v) Config.CamLockHeight = v; save() end,
+})
+
+Aim:Toggle({ Title="M1 Extender", Value=Config.M1Extender, Callback=function(v)
+    Config.M1Extender=v
+    if M1ExtenderMod then M1ExtenderMod:Toggle(v) end
+    save()
+end })
+Aim:Slider({ Title="M1 Range", Step=5, Value={Min=10,Max=300,Default=Config.M1Range or 50}, Callback=function(v)
+    Config.M1Range=v
+    if M1ExtenderMod then M1ExtenderMod:SetRange(v) end
+    save()
+end })
+Aim:Toggle({ Title="Gun Click SL", Value=Config.GunClickSL, Callback=function(v)
+    Config.GunClickSL=v
+    if GunClickSLMod then GunClickSLMod:SetEnabled(v) end
+    save()
+end })
+Aim:Toggle({ Title="Soru Auto Aim", Value=Config.SoruAutoAim, Callback=function(v)
+    Config.SoruAutoAim=v
+    if SilentAimModule then SilentAimModule:SetSoruAutoAim(v) end
+    save()
+end })
+Aim:Toggle({ Title="Inf Soru (No Cooldown)", Value=Config.InfSoru, Callback=function(v)
+    Config.InfSoru = v
+    if v and lp.Character then
+        pcall(function() lp.Character:SetAttribute("FlashstepCooldown", 1) end)
+    end
+    save()
+end })
+Aim:Toggle({ Title="Auto Soru (Remote)", Value=Config.AutoSoru, Callback=function(v)
+    Config.AutoSoru = v
+    if v then StartAutoSoru() else StopAutoSoru() end
+    save()
+end })
+Aim:Slider({ Title="Auto Soru Interval", Step=0.1, Value={Min=0.3, Max=3, Default=Config.AutoSoruInterval or 1}, Callback=function(v)
+    Config.AutoSoruInterval = v
+    save()
+end })
+Aim:Dropdown({ Title="Soru Aim Mode", Values={"360","180","FOV"}, Value=Config.SoruAimMode or "360", Callback=function(v)
+    Config.SoruAimMode=v
+    if SilentAimModule then SilentAimModule:SetSoruAimMode(v) end
+    save()
+end })
+Aim:Dropdown({ Title="Soru FOV Type", Values={"V1","V2"}, Value=Config.SoruFOVType or "V1", Callback=function(v)
+    Config.SoruFOVType=v
+    if SilentAimModule then SilentAimModule:SetSoruFOVType(v) end
+    save()
+end })
+Aim:Dropdown({ Title="Soru Priority", Values={"Nearest","Low HP","Looking At Me"}, Value=Config.SoruPriority or "Nearest", Callback=function(v)
+    Config.SoruPriority=v
+    if SilentAimModule then SilentAimModule:SetSoruPriority(v) end
+    save()
+end })
+Aim:Slider({ Title="Soru FOV Radius", Step=5, Value={Min=10,Max=2000,Default=Config.SoruFOVRadius or 150}, Callback=function(v)
+    Config.SoruFOVRadius=v
+    if SilentAimModule then SilentAimModule:SetSoruFOVRadius(v) end
+    save()
+end })
+Aim:Slider({ Title="Soru Max Range", Step=10, Value={Min=50,Max=1000,Default=Config.SoruRange or 300}, Callback=function(v)
+    Config.SoruRange=v
+    if SilentAimModule then SilentAimModule:SetSoruRange(v) end
+    save()
+end })
+Aim:Toggle({ Title="Show Soru FOV", Value=Config.SoruShowFOV, Callback=function(v)
+    Config.SoruShowFOV=v
+    if SilentAimModule then SilentAimModule:SetSoruShowFOVCircle(v) end
+    save()
+end })
+Aim:Toggle({ Title="Tracer", Value=Config.Tracer, Callback=function(v)
+    Config.Tracer=v
+    if SilentAimModule then SilentAimModule:SetTracerEnabled(v) end
+    save()
+end })
+
+Aim:Paragraph({ Title = "Z Boost", Desc = "Z Boost" })
+Aim:Toggle({
+    Title = "Z Boost",
+    Value = Config.ZBoostEnabled,
+    Callback = function(v)
+        if v then StartZBoost() else StopZBoost() end
+        save()
+    end,
+})
+Aim:Slider({
+    Title = "Velocity Power",
+    Step = 10,
+    Value = { Min = 100, Max = 1500, Default = Config.ZBoostPower or 450 },
+    Callback = function(v)
+        Config.ZBoostPower = v
+        save()
+    end,
+})
+Aim:Slider({
+    Title = "Boost Duration",
+    Step = 0.05,
+    Value = { Min = 0.1, Max = 2, Default = Config.ZBoostDuration or 0.55 },
+    Callback = function(v)
+        Config.ZBoostDuration = v
+        save()
+    end,
+})
+
+Aim:Paragraph({ Title = "Skull Guitar M1 Dash", Desc = "Solo M1 real de Skull Guitar" })
+Aim:Toggle({
+    Title = "Skull Guitar Dash (M1)",
+    Value = Config.SkullDash == true,
+    Callback = function(v)
+        Config.SkullDash = v
+        if not v then
+            local char = lp.Character
+            if char then
+                char:SetAttribute("DashLength", 1)
+                char:SetAttribute("DashLengthAir", 1)
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then hum.PlatformStand = false; hum.WalkSpeed = 16 end
+            end
+        end
+        save()
+    end,
+})
+Aim:Toggle({
+    Title = "Solo en el aire",
+    Value = Config.SkullDashOnlyAir == true,
+    Callback = function(v) Config.SkullDashOnlyAir = v; save() end,
+})
+Aim:Slider({
+    Title = "Cooldown Dash (s)",
+    Step = 0.05,
+    Value = { Min = 0.15, Max = 2, Default = Config.SkullDashCD or 0.35 },
+    Callback = function(v) Config.SkullDashCD = v; save() end,
+})
+Aim:Slider({
+    Title = "Dash Length",
+    Step = 5,
+    Value = { Min = 10, Max = 500, Default = Config.SkullDashLen or 190 },
+    Callback = function(v) Config.SkullDashLen = v; save() end,
+})
+Aim:Slider({
+    Title = "Propulsión",
+    Step = 10,
+    Value = { Min = 50, Max = 1000, Default = Config.SkullDashBoost or 350 },
+    Callback = function(v) Config.SkullDashBoost = v; save() end,
+})
+Aim:Slider({
+    Title = "Air Walk Speed",
+    Step = 10,
+    Value = { Min = 50, Max = 1000, Default = Config.SkullDashAir or 400 },
+    Callback = function(v) Config.SkullDashAir = v; save() end,
+})
+
+local BL = Window:Tab({ Title="Blacklist", Icon="ban" })
+local function blToggle(cat, key)
+    local ck = "BL_"..cat.."_"..key
+    BL:Toggle({
+        Title=cat..": Blacklist "..key,
+        Value=Config[ck]==true,
+        Callback=function(v)
+            if type(v)=="table" then v=v[1] end
+            v = v and true or false
+            Config[ck]=v
+            if SilentAimModule then SilentAimModule:SetBlacklistKey(cat, key, v) end
+            save()
+        end,
+    })
+end
+BL:Paragraph({ Title="--- MELEES ---", Desc="Z / X / C" })
+for _,key in ipairs({"Z","X","C"}) do blToggle("Melee", key) end
+BL:Paragraph({ Title="--- FRUITS ---", Desc="Z / X / C / V / F / TAP" })
+for _,key in ipairs({"Z","X","C","V","F","TAP"}) do blToggle("Fruit", key) end
+BL:Paragraph({ Title="--- SWORDS ---", Desc="Z / X" })
+for _,key in ipairs({"Z","X"}) do blToggle("Sword", key) end
+BL:Paragraph({ Title="--- GUNS ---", Desc="Z / X" })
+for _,key in ipairs({"Z","X"}) do blToggle("Gun", key) end
+
+local Misc = Window:Tab({ Title="Misc", Icon="settings" })
+Misc:Toggle({ Title="Notifications", Value=Config.Notifications, Callback=function(v) Config.Notifications=v; save() end })
+Misc:Toggle({ Title="Anti AFK", Value=Config.AntiAFK, Callback=function(v) Config.AntiAFK=v; save() end })
+Misc:Toggle({ Title="Auto V3", Value=Config.AutoV3, Callback=function(v) Config.AutoV3=v; save() end })
+Misc:Toggle({ Title="Auto V4", Value=Config.AutoV4, Callback=function(v) Config.AutoV4=v; save() end })
+Misc:Toggle({ Title="Auto PvP", Value=Config.AutoPvP, Callback=function(v) Config.AutoPvP=v; save() end })
+Misc:Toggle({ Title="Auto Buso", Value=Config.AutoBuso, Callback=function(v) Config.AutoBuso=v; save() end })
+Misc:Toggle({ Title="Auto Ken", Value=Config.AutoKen, Callback=function(v) Config.AutoKen=v; save() end })
+Misc:Toggle({ Title="Infinite Zoom", Value=Config.InfiniteZoom, Callback=function(v)
+    Config.InfiniteZoom=v; lp.CameraMaxZoomDistance=v and math.huge or savedZoom; save()
+end })
+Misc:Toggle({ Title="Walk on Water", Value=Config.WalkOnWater, Callback=function(v) Config.WalkOnWater=v; save() end })
+Misc:Toggle({ Title="Anti Lava", Value=Config.AntiLava, Callback=function(v) Config.AntiLava=v; save() end })
+Misc:Button({ Title="Buy Cyborg Race", Callback=function()
+    Notify("doxi9.00", BuyCyborgRace() and "Cyborg enviado" or "Falló Cyborg", 2)
+end })
+Misc:Button({ Title="Buy Ghoul Race", Callback=function()
+    Notify("doxi9.00", BuyGhoulRace() and "Ghoul enviado" or "Falló Ghoul", 2)
+end })
+Misc:Button({ Title="Reset Stats", Callback=function()
+    Notify("doxi9.00", ResetStats() and "Reset enviado" or "Falló Reset", 2)
+end })
+Misc:Button({ Title="Reroll Race", Callback=function()
+    Notify("doxi9.00", RerollRace() and "Reroll enviado" or "Falló Reroll", 2)
+end })
+Misc:Button({ Title="Save Config Now", Callback=function()
+    Notify("doxi9.00", SaveConfig() and "Guardado OK" or "No se pudo guardar", 2)
+end })
+
+local Movement = Window:Tab({ Title="Movement", Icon="person-standing" })
+Movement:Toggle({ Title="Fly", Value=Config.Fly, Callback=function(v) if v then startFly() else stopFly() end; save() end })
+Movement:Slider({ Title="Fly Speed", Step=10, Value={Min=50,Max=500,Default=Config.FlySpeed}, Callback=function(v) Config.FlySpeed=v; save() end })
+Movement:Slider({ Title="Fly Vertical", Step=10, Value={Min=50,Max=400,Default=Config.FlyVertical or 180}, Callback=function(v) Config.FlyVertical=v; save() end })
+Movement:Toggle({ Title="Noclip", Value=Config.Noclip, Callback=function(v)
+    if v then startNoclip() else stopNoclip() end
+    save()
+end })
+Movement:Toggle({ Title="Infinite Jump", Value=Config.InfiniteJump, Callback=function(v) Config.InfiniteJump=v; save() end })
+Movement:Toggle({ Title="Walk on Water", Value=Config.WalkOnWater, Callback=function(v) Config.WalkOnWater=v; save() end })
+Movement:Toggle({ Title="Anti Lava", Value=Config.AntiLava, Callback=function(v)
+    if v then startAntiLava() else stopAntiLava() end
+    save()
+end })
+Movement:Toggle({ Title="Speed Hack", Value=Config.SpeedEnabled, Callback=function(v)
+    Config.SpeedEnabled=v
+    if not v then local h=lp.Character and lp.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=16 end end
+    save()
+end })
+Movement:Dropdown({ Title="Speed Mode", Values={"WalkSpeed","CFrame","Velocity","TP-Flash","AnimSpeed"}, Value=Config.SpeedMode, Callback=function(v) Config.SpeedMode=v; save() end })
+Movement:Slider({ Title="Speed Value", Step=1, Value={Min=16,Max=500,Default=Config.SpeedValue}, Callback=function(v) Config.SpeedValue=v; save() end })
+
+local Visuals = Window:Tab({ Title="Visuals", Icon="eye" })
+Visuals:Paragraph({ Title="Skybox", Desc="Cambia el cielo del mapa" })
+Visuals:Toggle({
+    Title = "Activar Skybox",
+    Value = false,
+    Callback = function(v)
+        skyEnabled = v
+        if v then
+            ApplySky(selectedSky)
+            Notify("Sky", selectedSky, 2)
+        else
+            ClearSky()
+            Notify("Sky", "Desactivado", 2)
+        end
+    end,
+})
+Visuals:Dropdown({
+    Title = "Seleccionar Skybox",
+    Values = skyNames,
+    Value = "Default",
+    Callback = function(v)
+        if type(v) == "table" then v = v[1] end
+        selectedSky = v
+        if skyEnabled then ApplySky(selectedSky) end
+    end,
+})
+Visuals:Toggle({
+    Title = "Siempre de Día",
+    Value = false,
+    Callback = function(v)
+        alwaysDay = v
+        if v then
+            alwaysNight = false
+            StartTimeLock()
+            Notify("Día", "Hora: " .. tostring(dayTime), 2)
+        else
+            if not alwaysNight then StopTimeLock() end
+        end
+    end,
+})
+Visuals:Toggle({
+    Title = "Siempre de Noche",
+    Value = false,
+    Callback = function(v)
+        alwaysNight = v
+        if v then
+            alwaysDay = false
+            StartTimeLock()
+            Notify("Noche", "Activado", 2)
+        else
+            if not alwaysDay then StopTimeLock() end
+        end
+    end,
+})
+Visuals:Slider({
+    Title = "Hora del Día (0-24)",
+    Step = 1,
+    Value = { Min = 0, Max = 24, Default = 14 },
+    Callback = function(v)
+        dayTime = v
+        if alwaysDay then Lighting.ClockTime = dayTime end
+    end,
+})
+Visuals:Button({
+    Title = "Limpiar cielo (restaurar)",
+    Callback = function()
+        skyEnabled = false
+        alwaysDay = false
+        alwaysNight = false
+        StopTimeLock()
+        ClearSky()
+        Lighting.ClockTime = 14
+        Lighting.Brightness = 2
+        Notify("Sky", "Restaurado", 2)
+    end,
+})
+
+Visuals:Paragraph({ Title="ESP Players", Desc="Nombre, HP, Level, PVP, Tracers" })
+Visuals:Toggle({
+    Title = "ESP Players (Master)",
+    Value = false,
+    Callback = function(state)
+        _G.ESP_Master = state
+        for _, p in ipairs(Players:GetPlayers()) do
+            if state then V_createESP(p) else V_removeESP(p) end
+        end
+    end,
+})
+Visuals:Toggle({ Title = "Show Name", Value = true, Callback = function(v) _G.ESP_ShowName = v end })
+Visuals:Toggle({ Title = "Show Health", Value = true, Callback = function(v) _G.ESP_ShowHealth = v end })
+Visuals:Toggle({ Title = "Show Distance", Value = true, Callback = function(v) _G.ESP_ShowDistance = v end })
+Visuals:Toggle({ Title = "Show Level", Value = true, Callback = function(v) _G.ESP_ShowLevel = v end })
+Visuals:Toggle({ Title = "Show PVP Status", Value = true, Callback = function(v) _G.ESP_ShowPVPStatus = v end })
+Visuals:Toggle({ Title = "Team Color", Value = true, Callback = function(v) _G.ESP_TeamColor = v end })
+Visuals:Toggle({
+    Title = "Show Tracers",
+    Value = false,
+    Callback = function(state)
+        _G.ESP_ShowTracers = state
+        if not state then
+            for _, p in ipairs(Players:GetPlayers()) do V_removeTracer(p) end
+        end
+    end,
+})
+Visuals:Slider({
+    Title = "ESP Font Size",
+    Step = 1,
+    Value = { Min = 10, Max = 32, Default = 12 },
+    Callback = function(value) _G.ESP_FontSize = value end,
+})
+Visuals:Paragraph({ Title="Otros", Desc="Click sound y extras" })
+Visuals:Dropdown({
+    Title="Click Sound", Values={"None","Click 1","Click 2"}, Value=Config.ClickSound or "None",
+    Callback=function(v)
+        Config.ClickSound=v
+        if v ~= "None" then playClickSound() end
+        save()
+    end,
+})
+Visuals:Toggle({ Title="Infinite Zoom", Value=Config.InfiniteZoom, Callback=function(v)
+    Config.InfiniteZoom=v
+    lp.CameraMaxZoomDistance = v and math.huge or 128
+    save()
+end })
+Visuals:Toggle({ Title="Anti AFK", Value=Config.AntiAFK, Callback=function(v) Config.AntiAFK=v; save() end })
+Visuals:Toggle({ Title="Notifications", Value=Config.Notifications, Callback=function(v) Config.Notifications=v; save() end })
+
+-- NO GFX
+local noGfxMode = "Off"
+local noGfxConnections = {}
+local noGfxModifiedObjects = {}
+local hotbarIconsOriginals = {}
+
+local function restoreNoGfx()
+    for obj, data in pairs(noGfxModifiedObjects) do
+        pcall(function()
+            if data.Texture ~= nil then obj.Texture = data.Texture end
+            if data.Enabled ~= nil then obj.Enabled = data.Enabled end
+        end)
+    end
+    noGfxModifiedObjects = {}
+    for iconLabel, oldImage in pairs(hotbarIconsOriginals) do
+        pcall(function() iconLabel.Image = oldImage or "" end)
+    end
+    hotbarIconsOriginals = {}
+    if noGfxConnections.DescendantAdded then noGfxConnections.DescendantAdded:Disconnect(); noGfxConnections.DescendantAdded = nil end
+    if noGfxConnections.HotbarChildAdded then noGfxConnections.HotbarChildAdded:Disconnect(); noGfxConnections.HotbarChildAdded = nil end
+end
+
+local function processObject(inst)
+    local className = inst.ClassName
+    if className == "Beam" or className == "Trail" then
+        if not noGfxModifiedObjects[inst] then
+            noGfxModifiedObjects[inst] = {Texture = inst.Texture}
+            inst.Texture = "rbxassetid://84308155859778"
+        end
+    elseif className == "ParticleEmitter" then
+        if not noGfxModifiedObjects[inst] then
+            noGfxModifiedObjects[inst] = {Texture = inst.Texture, Enabled = inst.Enabled}
+            inst.Texture = ""
+            inst.Enabled = false
+        end
+    end
+end
+
+local function startNoGfxV1()
+    restoreNoGfx()
+    task.spawn(function()
+        local descendants = Workspace:GetDescendants()
+        for i = 1, #descendants do
+            local inst = descendants[i]
+            if not inst:IsA("Terrain") and not inst:IsA("Camera") then processObject(inst) end
+            if i % 100 == 0 then RunService.Heartbeat:Wait() end
+        end
+    end)
+    noGfxConnections.DescendantAdded = Workspace.DescendantAdded:Connect(processObject)
+end
+
+local function startNoGfxV2()
+    restoreNoGfx()
+    task.spawn(function()
+        local descendants = Workspace:GetDescendants()
+        for i = 1, #descendants do
+            local inst = descendants[i]
+            if not inst:IsA("Terrain") and not inst:IsA("Camera") then processObject(inst) end
+            if i % 100 == 0 then RunService.Heartbeat:Wait() end
+        end
+    end)
+    noGfxConnections.DescendantAdded = Workspace.DescendantAdded:Connect(processObject)
+    task.spawn(function()
+        local PlayerGui = lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+        local Backpack = PlayerGui:WaitForChild("Backpack")
+        local HotbarContainer = Backpack:WaitForChild("Hotbar"):WaitForChild("Container")
+        local function updateHotbarIconSilent()
+            for _, slot in ipairs(HotbarContainer:GetChildren()) do
+                local iconLabel = slot:FindFirstChild("Icon") or slot:FindFirstChild("Image") or slot:FindFirstChildOfClass("ImageLabel")
+                if iconLabel and iconLabel:IsA("ImageLabel") then
+                    if not hotbarIconsOriginals[iconLabel] then hotbarIconsOriginals[iconLabel] = iconLabel.Image end
+                    iconLabel.Image = "rbxassetid://84308155859778"
+                    iconLabel.ImageColor3 = Color3.fromRGB(255,255,255)
+                end
+            end
+        end
+        updateHotbarIconSilent()
+        noGfxConnections.HotbarChildAdded = HotbarContainer.ChildAdded:Connect(function() task.defer(updateHotbarIconSilent) end)
+    end)
+end
+
+local function stopNoGfx() restoreNoGfx() end
+
+local function setNoGfxMode(mode)
+    if mode == noGfxMode then return end
+    noGfxMode = mode
+    stopNoGfx()
+    if mode == "V1" then startNoGfxV1() elseif mode == "V2" then startNoGfxV2() end
+end
+
+local Potato = Window:Tab({ Title="Potato Graphics", Icon="monitor" })
+Potato:Toggle({ Title="Low Graphics", Value=Config.LowGraphics, Callback=function(v)
+    Config.LowGraphics=v
+    pcall(function() settings().Rendering.QualityLevel=v and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic end)
+    save()
+end })
+Potato:Toggle({ Title="No Shadows", Value=Config.DisableShadows, Callback=function(v)
+    Config.DisableShadows=v; pcall(function() Lighting.GlobalShadows=not v end); save()
+end })
+Potato:Toggle({ Title="No Fog", Value=Config.NoFog, Callback=function(v)
+    Config.NoFog=v; pcall(function() Lighting.FogEnd=v and 9e9 or 100000 end); save()
+end })
+Potato:Toggle({ Title="No Textures", Value=Config.MS_NoTextures, Callback=function(v)
+    Config.MS_NoTextures=v
+    pcall(function()
+        if v then
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("Texture") or d:IsA("Decal") then d.Transparency=1 end
+            end
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="No Meshes", Value=Config.MS_NoMeshes, Callback=function(v)
+    Config.MS_NoMeshes=v
+    pcall(function()
+        if v then
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("MeshPart") then d.Material=Enum.Material.SmoothPlastic end
+            end
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="No Lights / Particles", Value=Config.MS_NoLights, Callback=function(v)
+    Config.MS_NoLights=v
+    pcall(function()
+        if v then
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then d.Enabled=false end
+                if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then d.Enabled=false end
+            end
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="Low Sky", Value=Config.MS_LowSky, Callback=function(v)
+    Config.MS_LowSky=v
+    pcall(function()
+        if v then
+            local sky=Lighting:FindFirstChildOfClass("Sky")
+            if sky then sky:Destroy() end
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="Gray Sky", Value=Config.MS_GraySky, Callback=function(v)
+    Config.MS_GraySky=v
+    pcall(function()
+        if v then
+            Lighting.Ambient=Color3.fromRGB(100,100,100)
+            Lighting.OutdoorAmbient=Color3.fromRGB(100,100,100)
+            Lighting.Brightness=1
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="Terrain Water Boost", Value=Config.MS_TerrainWater, Callback=function(v)
+    Config.MS_TerrainWater=v
+    pcall(function()
+        if Workspace.Terrain then
+            Workspace.Terrain.WaterWaveSize = v and 0 or 0.15
+            Workspace.Terrain.WaterWaveSpeed = v and 0 or 10
+            Workspace.Terrain.WaterReflectance = v and 0 or 0.2
+            Workspace.Terrain.WaterTransparency = v and 1 or 0.3
+        end
+    end)
+    save()
+end })
+Potato:Toggle({ Title="FPS Unlock", Value=Config.MS_FpsUnlock, Callback=function(v)
+    Config.MS_FpsUnlock=v
+    pcall(function() if setfpscap then setfpscap(v and 999 or 60) end end)
+    save()
+end })
+Potato:Toggle({ Title="FPS Boost", Value=Config.MS_FpsBoost, Callback=function(v)
+    Config.MS_FpsBoost=v
+    if v then
+        pcall(function()
+            settings().Rendering.QualityLevel=Enum.QualityLevel.Level01
+            Lighting.GlobalShadows=false
+            Lighting.FogEnd=9e9
+            if setfpscap then setfpscap(999) end
+        end)
+    end
+    save()
+end })
+Potato:Toggle({ Title="Anti Lag", Value=Config.MS_AntiLag, Callback=function(v)
+    Config.MS_AntiLag=v
+    if v then
+        pcall(function()
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("Explosion") then d:Destroy() end
+            end
+        end)
+    end
+    save()
+end })
+Potato:Toggle({ Title="Anti Freeze", Value=Config.MS_AntiFreeze, Callback=function(v)
+    Config.MS_AntiFreeze=v
+    save()
+end })
+Potato:Toggle({ Title="Ultra Mode", Value=Config.MS_Ultra, Callback=function(v)
+    Config.MS_Ultra=v
+    if v then
+        Config.LowGraphics=true; Config.DisableShadows=true; Config.NoFog=true; Config.MS_FpsUnlock=true
+        pcall(function()
+            settings().Rendering.QualityLevel=Enum.QualityLevel.Level01
+            Lighting.GlobalShadows=false; Lighting.FogEnd=9e9
+            if setfpscap then setfpscap(999) end
+        end)
+    end
+    save()
+end })
+Potato:Toggle({ Title="Mega Mode", Value=Config.MS_Mega, Callback=function(v)
+    Config.MS_Mega=v
+    if v then
+        Config.MS_Ultra=true; Config.MS_NoTextures=true; Config.MS_NoLights=true
+        pcall(function()
+            settings().Rendering.QualityLevel=Enum.QualityLevel.Level01
+            Lighting.GlobalShadows=false; Lighting.FogEnd=9e9
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("Texture") or d:IsA("Decal") then d.Transparency=1 end
+                if d:IsA("ParticleEmitter") then d.Enabled=false end
+            end
+            if setfpscap then setfpscap(999) end
+        end)
+    end
+    save()
+end })
+Potato:Toggle({ Title="Potato Mode", Value=Config.MS_Potato, Callback=function(v)
+    Config.MS_Potato=v
+    if v then
+        pcall(function()
+            settings().Rendering.QualityLevel=Enum.QualityLevel.Level01
+            Lighting.GlobalShadows=false; Lighting.FogEnd=9e9; Lighting.Brightness=1
+            if setfpscap then setfpscap(999) end
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                if d:IsA("Texture") or d:IsA("Decal") then d.Transparency=1 end
+                if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then d.Enabled=false end
+                if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then d.Enabled=false end
+            end
+        end)
+    end
+    save()
+end })
+
+Potato:Paragraph({ Title="No GFX / VFX", Desc="Off / V1 / V2" })
+Potato:Dropdown({
+    Title = "No GFX Mode",
+    Values = {"Off", "V1", "V2"},
+    Value = Config.NoGfxMode or "Off",
+    Callback = function(v)
+        if type(v) == "table" then v = v[1] end
+        Config.NoGfxMode = v
+        if setNoGfxMode then setNoGfxMode(v) end
+        save()
+    end,
+})
+
+task.defer(function()
+    if Config.HitboxExpander then
+        HitboxState.enabled = true
+        HitboxState.size = Config.HitboxSize or 12
+        HitboxState.visual = Config.HitboxVisual == true
+        HitboxState.npcs = Config.HitboxNPCs == true
+        task.defer(ApplyHitboxAll)
+    end
+    if Config.ZBoostEnabled then StartZBoost() end
+    if Config.Fly then startFly() end
+    if Config.TrackerFly then StartTrackerFly() end
+    if Config.AutoFlee then StartAutoFlee() end
+    if Config.BypassTpNpc then StartBypassTp() end
+    if Config.InfiniteZoom then lp.CameraMaxZoomDistance=math.huge end
+    if Config.AutoStats then StartAutoStats() end
+end)
+
+Notify("doxi9.00", "Listo (V4 Ally Fix)", 3)
+print("doxi9.00 Fixed - Ally filter + Blacklist ahora funcionan con Race V4")
